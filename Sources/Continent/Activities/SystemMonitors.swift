@@ -199,7 +199,7 @@ final class BatteryMonitor {
 @MainActor
 final class DownloadsMonitor {
     let folder: URL
-    private let onDownload: (DirectoryEntry) -> Void
+    private let onDownload: (DirectoryEntry, URL) -> Void
     private let reportError: (String) -> Void
     private var detector: DownloadDetector?
     private var source: DispatchSourceFileSystemObject?
@@ -209,7 +209,7 @@ final class DownloadsMonitor {
 
     init(
         folder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true),
-        onDownload: @escaping (DirectoryEntry) -> Void,
+        onDownload: @escaping (DirectoryEntry, URL) -> Void,
         reportError: @escaping (String) -> Void
     ) {
         self.folder = folder
@@ -259,7 +259,7 @@ final class DownloadsMonitor {
         do {
             let arrived = detector.update(try listFolder())
             self.detector = detector
-            if let newest = arrived.last { onDownload(newest) }
+            if let newest = arrived.last { onDownload(newest, folder.appendingPathComponent(newest.name)) }
         } catch {
             reportError("Can't read the Downloads folder: \(error.localizedDescription)")
         }
@@ -317,7 +317,9 @@ final class ActivityMonitors {
                 self?.activities.post(.charging(percent: percent), duration: Self.chargingDuration)
             }
         }, reportError: reportError)
-        downloadsMonitor = DownloadsMonitor(onDownload: { [weak self] entry in
+        downloadsMonitor = DownloadsMonitor(onDownload: { [weak self] entry, url in
+            // Photos and Mail drops that Continent saved itself aren't downloads.
+            guard !SavedByContinent.shared.consume(url) else { return }
             self?.activities.post(
                 .download(fileName: entry.name, byteCount: entry.byteCount, folderName: "Downloads"),
                 duration: Self.downloadDuration

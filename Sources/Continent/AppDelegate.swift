@@ -8,17 +8,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings()
     private let activities = ActivityCenter()
     private let nowPlaying = NowPlayingStore()
+    private var shelf: ShelfServices!
     private var islands: IslandManager!
     private var monitors: ActivityMonitors!
     private var statusItem: NSStatusItem!
     private var settingsWindow: SettingsWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        shelf = ShelfServices(settings: settings)
         islands = IslandManager(
             store: store,
             settings: settings,
             activities: activities,
             nowPlaying: nowPlaying,
+            shelf: shelf,
             openSettings: { [weak self] in self?.showSettings() }
         )
         monitors = ActivityMonitors(
@@ -33,12 +36,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow = SettingsWindowController(
             settings: settings,
             store: store,
+            shelf: shelf,
             onDisplaysChanged: { [weak self] in self?.islands.rebuild() },
             onActivitiesChanged: { [weak self] in self?.monitors.apply() }
         )
         islands.rebuild()
         monitors.apply()
+        shelf.apply()
         setUpStatusItem()
+        do {
+            try HotKeys.registerShelfShortcut { [weak self] in self?.showShelf() }
+        } catch {
+            NSLog("Continent: \(error.localizedDescription)")
+            islands.showError(error.localizedDescription)
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -64,6 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
         menu.addItem(item("Show tray", #selector(showTray)))
+        let shelfItem = item("Show shelf", #selector(showShelf), key: "v")
+        shelfItem.keyEquivalentModifierMask = [.control, .option]
+        menu.addItem(shelfItem)
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Clear tray", #selector(clearTray)))
@@ -83,7 +97,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showTray() {
-        guard !islands.showTrayOnPrimaryDisplay() else { return }
+        show(.tray)
+    }
+
+    @objc private func showShelf() {
+        show(.shelf)
+    }
+
+    private func show(_ page: IslandPage) {
+        guard !islands.showOnPrimaryDisplay(page) else { return }
         // Only happens when no display has a notch and notch-less islands are turned off.
         let alert = NSAlert()
         alert.messageText = "No island to show"
@@ -97,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings.showOnDisplaysWithoutNotch = true
         islands.rebuild()
-        islands.showTrayOnPrimaryDisplay()
+        islands.showOnPrimaryDisplay(page)
     }
 
     @objc func showSettings() {

@@ -140,8 +140,11 @@ enum PreviewRenderer {
         nowPlaying: NowPlayingStore? = nil,
         to url: URL
     ) throws {
+        let settings = AppSettings(defaults: try scratchDefaults())
         let model = IslandModel(
             layout: layout,
+            settings: settings,
+            shelf: ShelfServices(settings: settings),
             activities: activities ?? ActivityCenter(autoExpire: false),
             nowPlaying: nowPlaying ?? NowPlayingStore()
         )

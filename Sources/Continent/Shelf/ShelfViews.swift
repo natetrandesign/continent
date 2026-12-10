@@ -1,0 +1,412 @@
+import AppKit
+import ContinentCore
+import SwiftUI
+
+/// The shelf page of the open island: widgets side by side, in the order set in Settings.
+struct ShelfView: View {
+    let settings: AppSettings
+    let services: ShelfServices
+    let actions: IslandActions
+
+    var body: some View {
+        if settings.shelf.widgets.isEmpty {
+            VStack(spacing: 8) {
+                Text("The shelf is empty")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(IslandStyle.primaryText)
+                Button("Add widgets in Settings", action: actions.openSettings)
+                    .buttonStyle(IslandPillButtonStyle())
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(settings.shelf.widgets) { widget in
+                        card(for: widget)
+                    }
+                }
+                .padding(.horizontal, IslandStyle.sideInset)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func card(for widget: ShelfWidget) -> some View {
+        switch widget {
+        case .clipboard: ClipboardCard(watcher: services.clipboard)
+        case .calendar: CalendarCard(feed: services.calendar)
+        case .weather: WeatherCard(feed: services.weather, settings: settings, openSettings: actions.openSettings)
+        case .stats: StatsCard(monitor: services.stats)
+        case .timer: TimerCard(store: services.timer)
+        case .stayAwake: StayAwakeCard(stayAwake: services.stayAwake)
+        }
+    }
+}
+
+/// Shared frame for every widget: a title row, then the content.
+struct ShelfCard<Content: View, Accessory: View>: View {
+    let title: String
+    var width: CGFloat = 170
+    @ViewBuilder var accessory: Accessory
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(IslandStyle.secondaryText)
+                Spacer(minLength: 0)
+                accessory
+            }
+            content
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(width: width, height: IslandStyle.shelfCardHeight, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: IslandStyle.tileRadius, style: .continuous)
+                .fill(IslandStyle.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: IslandStyle.tileRadius, style: .continuous)
+                .strokeBorder(IslandStyle.border, lineWidth: 1)
+        )
+    }
+}
+
+extension ShelfCard where Accessory == EmptyView {
+    init(title: String, width: CGFloat = 170, @ViewBuilder content: () -> Content) {
+        self.init(title: title, width: width, accessory: { EmptyView() }, content: content)
+    }
+}
+
+/// Small secondary line used across widgets.
+private struct Note: View {
+    let text: String
+    var color: Color = IslandStyle.secondaryText
+
+    init(_ text: String, color: Color = IslandStyle.secondaryText) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - Clipboard
+
+struct ClipboardCard: View {
+    let watcher: ClipboardWatcher
+    @State private var copiedID: UUID?
+
+    var body: some View {
+        ShelfCard(title: "Clipboard", width: 210) {
+            Text(HotKeys.clipboardShortcutLabel)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(IslandStyle.secondaryText)
+                .help("Opens the shelf from any app")
+        } content: {
+            let entries = watcher.history.entries
+            if entries.isEmpty {
+                Note("Copied text shows up here. It's kept until Continent quits, and password managers are skipped.")
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(entries) { entry in
+                            row(entry)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ entry: ClipboardEntry) -> some View {
+        Button {
+            watcher.copy(entry)
+            copiedID = entry.id
+        } label: {
+            HStack(spacing: 6) {
+                Text(entry.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                if copiedID == entry.id {
+                    Text("Copied")
+                        .foregroundStyle(IslandStyle.positive)
+                }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(IslandStyle.primaryText)
+            .padding(.vertical, 3)
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ShelfRowButtonStyle())
+        .help("Copy again")
+        .contextMenu {
+            Button("Remove") { watcher.remove(entry) }
+            Button("Clear history") { watcher.clear() }
+        }
+    }
+}
+
+struct ShelfRowButtonStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(configuration.isPressed ? IslandStyle.surfaceHover : (hovering ? IslandStyle.surface : .clear))
+            )
+            .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Calendar
+
+struct CalendarCard: View {
+    let feed: CalendarFeed
+
+    var body: some View {
+        ShelfCard(title: "Today and tomorrow", width: 220) {
+            if let error = feed.errorMessage {
+                Note(error, color: IslandStyle.danger)
+            } else if feed.needsAccess {
+                Note("See your next events and reminders here.")
+                Button("Allow access", action: feed.requestAccess)
+                    .buttonStyle(IslandPillButtonStyle())
+            } else if feed.accessDenied {
+                Note("Calendar access is off for Continent.")
+                Button("Open Privacy settings") {
+                    guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") else { return }
+                    NSWorkspace.shared.open(url)
+                }
+                .buttonStyle(IslandPillButtonStyle())
+            } else if feed.events.isEmpty && feed.reminders.isEmpty {
+                Note("Nothing scheduled.")
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(feed.events) { event in
+                        line(event, marker: Circle().fill(Color(nsColor: event.color)).frame(width: 6, height: 6))
+                    }
+                    ForEach(feed.reminders) { reminder in
+                        line(reminder, marker: Circle().strokeBorder(Color(nsColor: reminder.color), lineWidth: 1.2).frame(width: 8, height: 8))
+                    }
+                }
+            }
+        }
+        .onAppear { if !feed.needsAccess { feed.reload() } }
+    }
+
+    private func line(_ item: CalendarFeed.Item, marker: some View) -> some View {
+        HStack(spacing: 7) {
+            marker.frame(width: 8)
+            Text(Self.when(item))
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(IslandStyle.secondaryText)
+                .frame(width: 58, alignment: .leading)
+            Text(item.title)
+                .font(.system(size: 12))
+                .foregroundStyle(IslandStyle.primaryText)
+                .lineLimit(1)
+        }
+    }
+
+    static func when(_ item: CalendarFeed.Item) -> String {
+        guard let start = item.start else { return "" }
+        let calendar = Calendar.current
+        let day = calendar.isDateInToday(start) ? "" : (calendar.isDateInTomorrow(start) ? "Tmrw " : start.formatted(.dateTime.weekday(.abbreviated)) + " ")
+        if item.isAllDay { return day.isEmpty ? "All day" : day.trimmingCharacters(in: .whitespaces) }
+        return day + start.formatted(.dateTime.hour().minute())
+    }
+}
+
+// MARK: - Weather
+
+struct WeatherCard: View {
+    let feed: WeatherFeed
+    let settings: AppSettings
+    let openSettings: () -> Void
+
+    var body: some View {
+        ShelfCard(title: settings.weatherPlace?.name ?? "Weather") {
+            if feed.isLoading {
+                ProgressView().controlSize(.small)
+            }
+        } content: {
+            if settings.weatherPlace == nil {
+                Note("Pick a city to see its forecast.")
+                Button("Choose a city", action: openSettings)
+                    .buttonStyle(IslandPillButtonStyle())
+            } else if let report = feed.report {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: report.condition.symbolName)
+                        .font(.system(size: 26))
+                        .symbolRenderingMode(.multicolor)
+                        .foregroundStyle(IslandStyle.primaryText)
+                    Text("\(Int(report.temperature.rounded()))°")
+                        .font(.system(size: 30, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(IslandStyle.primaryText)
+                }
+                Text(report.condition.label)
+                    .font(.system(size: 12))
+                    .foregroundStyle(IslandStyle.primaryText)
+                Note("H \(Int(report.high.rounded()))°  L \(Int(report.low.rounded()))°")
+                if let error = feed.errorMessage {
+                    Note(error, color: IslandStyle.danger)
+                }
+            } else if let error = feed.errorMessage {
+                Note(error, color: IslandStyle.danger)
+                Button("Try again", action: feed.refresh)
+                    .buttonStyle(IslandPillButtonStyle())
+            } else {
+                Note("Loading the forecast…")
+            }
+        }
+    }
+}
+
+// MARK: - System stats
+
+struct StatsCard: View {
+    let monitor: SystemStatsMonitor
+
+    var body: some View {
+        let reading = monitor.reading
+        ShelfCard(title: "System", width: 200) {
+            if let error = monitor.errorMessage {
+                Note(error, color: IslandStyle.danger)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    stat("CPU", "\(Int((reading.cpu * 100).rounded()))%")
+                    Sparkline(values: monitor.cpuHistory.values, maxValue: 1)
+                        .frame(width: 56, height: 14)
+                }
+                stat("Memory", "\(Self.memory(reading.memoryUsed)) of \(Self.memory(reading.memoryTotal))")
+                stat("Disk free", Self.storage(reading.diskFree))
+                stat("Down", SystemStatsMath.formatRate(reading.download))
+                stat("Up", SystemStatsMath.formatRate(reading.upload))
+            }
+        }
+    }
+
+    private func stat(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(IslandStyle.secondaryText)
+                .frame(width: 58, alignment: .leading)
+            Text(value)
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(IslandStyle.primaryText)
+                .lineLimit(1)
+        }
+    }
+
+    /// Memory in binary gigabytes, the way Activity Monitor and About This Mac count it.
+    static func memory(_ bytes: UInt64) -> String {
+        String(format: "%.1f GB", Double(bytes) / 1_073_741_824)
+    }
+
+    /// Disk space in decimal units, the way Finder counts it.
+    static func storage(_ bytes: Int64) -> String {
+        let gb = Double(bytes) / 1_000_000_000
+        return gb >= 1000 ? String(format: "%.2f TB", gb / 1000) : String(format: "%.0f GB", gb)
+    }
+}
+
+/// A thin line graph. `maxValue` nil scales to the largest sample.
+struct Sparkline: View {
+    let values: [Double]
+    let maxValue: Double?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let top = max(maxValue ?? (values.max() ?? 1), 0.0001)
+            Path { path in
+                guard values.count > 1 else { return }
+                let step = geometry.size.width / CGFloat(values.count - 1)
+                for (index, value) in values.enumerated() {
+                    let point = CGPoint(
+                        x: CGFloat(index) * step,
+                        y: geometry.size.height * (1 - CGFloat(min(value / top, 1)))
+                    )
+                    index == 0 ? path.move(to: point) : path.addLine(to: point)
+                }
+            }
+            .stroke(IslandStyle.primaryText.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        }
+    }
+}
+
+// MARK: - Focus timer
+
+struct TimerCard: View {
+    let store: FocusTimerStore
+
+    var body: some View {
+        let timer = store.timer
+        let remaining = timer.remaining(at: store.now)
+        ShelfCard(title: timer.phase.title, width: 150) {
+            Text(FocusTimer.format(remaining))
+                .font(.system(size: 30, weight: .semibold).monospacedDigit())
+                .foregroundStyle(IslandStyle.primaryText)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(IslandStyle.surfaceHover)
+                    Capsule()
+                        .fill(IslandStyle.primaryText.opacity(0.8))
+                        .frame(width: geometry.size.width * timer.progress(at: store.now))
+                }
+            }
+            .frame(height: 4)
+            .accessibilityLabel("\(Int((timer.progress(at: store.now) * 100).rounded())) percent done")
+            HStack(spacing: 6) {
+                Button(timer.isRunning ? "Pause" : "Start", action: store.toggle)
+                    .buttonStyle(IslandPillButtonStyle())
+                Button("Reset", action: store.reset)
+                    .buttonStyle(IslandTextButtonStyle())
+            }
+        }
+    }
+}
+
+// MARK: - Stay awake
+
+struct StayAwakeCard: View {
+    let stayAwake: StayAwake
+
+    var body: some View {
+        ShelfCard(title: "Stay awake", width: 160) {
+            if stayAwake.isOn {
+                Text(stayAwake.until.map { "On until \($0.formatted(.dateTime.hour().minute()))" } ?? "On")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(IslandStyle.positive)
+                Note("The display won't sleep.")
+                Button("Turn off", action: stayAwake.turnOff)
+                    .buttonStyle(IslandPillButtonStyle())
+            } else {
+                Note("Keep the display awake for:")
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(StayAwake.Length.allCases) { length in
+                        Button(length.title) { stayAwake.turnOn(length) }
+                            .buttonStyle(IslandTextButtonStyle())
+                    }
+                }
+            }
+            if let error = stayAwake.errorMessage {
+                Note(error, color: IslandStyle.danger)
+            }
+        }
+    }
+}

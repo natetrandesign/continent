@@ -51,14 +51,25 @@ Deferred:
 
 ### Phase 3: shelf and widgets
 
-- Customizable shelf: add, move and resize widgets in an editor
-- Clipboard history with global shortcut
-- Calendar and Reminders (EventKit), Google Calendar later
-- Weather (configurable refresh)
-- System Stats: CPU, memory, GPU, temperature, disk, battery, network graphs
-- Notes (sync with Apple Notes: hard, AppleScript only)
-- Pomodoro, Stay Awake
-- Widget folders (stack two icons into a folder)
+Shipped (2026-12-10):
+
+- Shelf page in the open island, with a Tray/Shelf switch and a Control-Option-V shortcut
+- Shelf editor in Settings: add, remove and reorder widgets
+- Clipboard history (text, last 20, memory only, skips password managers)
+- Calendar and Reminders through EventKit: next events and due reminders for today and tomorrow
+- Weather from Open-Meteo for a city picked by name, with a refresh setting
+- System stats: CPU with a graph, memory, free disk, network up and down
+- Focus timer (25/5) and Stay awake (1 hour, 3 hours, until off)
+
+How it works: each widget's service runs only while that widget is on the shelf. The shortcut uses the Carbon hot key API, which needs no Accessibility permission. CPU and network come from Mach host statistics and interface counters, sampled every 2 seconds. Stay awake holds a display-sleep assertion, the same one `caffeinate -d` uses.
+
+Deferred:
+
+- Resizing widgets and widget folders
+- GPU load and temperatures (need private IOKit/SMC calls)
+- Apple Notes sync (AppleScript only, fragile) and Google Calendar
+- Images and files in clipboard history, and keeping history across relaunches
+- Timer lengths you can change, and a timer heads-up in the closed island
 
 ### Phase 4: file actions
 

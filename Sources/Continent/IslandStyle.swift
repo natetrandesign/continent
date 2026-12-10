@@ -20,6 +20,7 @@ enum IslandStyle {
     /// flare, then the content padding.
     static let sideInset: CGFloat = expandedTopRadius + contentPadding
     static let tileSize = CGSize(width: 84, height: 96)
+    static let shelfCardHeight: CGFloat = 146
 
     // Color. The island is black to match the camera housing; depth comes from
     // lighter surfaces, not shadows. Greys lean slightly blue.

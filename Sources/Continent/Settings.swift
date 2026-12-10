@@ -7,6 +7,7 @@ import SwiftUI
 final class SettingsWindowController {
     private let settings: AppSettings
     private let store: TrayStore
+    private let shelf: ShelfServices
     private let onDisplaysChanged: () -> Void
     private let onActivitiesChanged: () -> Void
     private var window: NSWindow?
@@ -14,11 +15,13 @@ final class SettingsWindowController {
     init(
         settings: AppSettings,
         store: TrayStore,
+        shelf: ShelfServices,
         onDisplaysChanged: @escaping () -> Void,
         onActivitiesChanged: @escaping () -> Void
     ) {
         self.settings = settings
         self.store = store
+        self.shelf = shelf
         self.onDisplaysChanged = onDisplaysChanged
         self.onActivitiesChanged = onActivitiesChanged
     }
@@ -36,6 +39,7 @@ final class SettingsWindowController {
             window.contentView = NSHostingView(rootView: SettingsView(
                 settings: settings,
                 store: store,
+                shelf: shelf,
                 onDisplaysChanged: onDisplaysChanged,
                 onActivitiesChanged: onActivitiesChanged
             ))
@@ -77,9 +81,14 @@ enum LoginItem {
 struct SettingsView: View {
     @Bindable var settings: AppSettings
     let store: TrayStore
+    let shelf: ShelfServices
     let onDisplaysChanged: () -> Void
     let onActivitiesChanged: () -> Void
 
+    @State private var citySearch = ""
+    @State private var placeResults: [WeatherPlace] = []
+    @State private var weatherError: String?
+    @State private var searching = false
     @State private var openAtLogin = LoginItem.isOn
     @State private var loginNote = LoginItem.note
     @State private var loginError: String?
@@ -136,6 +145,91 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                if settings.shelf.widgets.isEmpty {
+                    Text("No widgets on the shelf.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(Array(settings.shelf.widgets.enumerated()), id: \.element) { index, widget in
+                    HStack(spacing: 8) {
+                        Image(systemName: widget.symbolName)
+                            .frame(width: 20)
+                            .foregroundStyle(.secondary)
+                        Text(widget.title)
+                        Spacer()
+                        Button { changeShelf { $0.move(widget, by: -1) } } label: { Image(systemName: "chevron.up") }
+                            .buttonStyle(.borderless)
+                            .disabled(index == 0)
+                            .accessibilityLabel("Move \(widget.title) left")
+                        Button { changeShelf { $0.move(widget, by: 1) } } label: { Image(systemName: "chevron.down") }
+                            .buttonStyle(.borderless)
+                            .disabled(index == settings.shelf.widgets.count - 1)
+                            .accessibilityLabel("Move \(widget.title) right")
+                        Button("Remove") { changeShelf { $0.remove(widget) } }
+                    }
+                }
+                Menu("Add a widget") {
+                    ForEach(settings.shelf.available) { widget in
+                        Button(widget.title) { changeShelf { $0.add(widget) } }
+                    }
+                }
+                .disabled(settings.shelf.available.isEmpty)
+                .fixedSize()
+            } header: {
+                Text("Shelf")
+            } footer: {
+                Text("Open the shelf with \(HotKeys.clipboardShortcutLabel) from any app, or with the Shelf tab in the island. The first widget sits on the left. Clipboard history stays in memory only and skips password managers.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                if let place = settings.weatherPlace {
+                    LabeledContent("City") {
+                        Text(place.detail.isEmpty ? place.name : "\(place.name), \(place.detail)")
+                    }
+                }
+                HStack {
+                    TextField("City", text: $citySearch, prompt: Text("Search for a city"))
+                        .labelsHidden()
+                        .onSubmit(searchPlaces)
+                    Button("Search", action: searchPlaces)
+                        .disabled(citySearch.trimmingCharacters(in: .whitespaces).isEmpty || searching)
+                }
+                ForEach(Array(placeResults.enumerated()), id: \.offset) { _, place in
+                    Button {
+                        settings.weatherPlace = place
+                        placeResults = []
+                        citySearch = ""
+                        shelf.weather.refresh()
+                    } label: {
+                        Text(place.detail.isEmpty ? place.name : "\(place.name), \(place.detail)")
+                    }
+                    .buttonStyle(.link)
+                }
+                if let weatherError {
+                    Text(weatherError)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+                Picker("Units", selection: $settings.temperatureUnit) {
+                    ForEach(TemperatureUnit.allCases, id: \.self) { unit in
+                        Text(unit.symbol).tag(unit)
+                    }
+                }
+                .onChange(of: settings.temperatureUnit) { shelf.weather.refresh() }
+                Picker("Refresh every", selection: $settings.weatherRefreshMinutes) {
+                    ForEach(AppSettings.weatherRefreshChoices, id: \.self) { minutes in
+                        Text(minutes < 60 ? "\(minutes) minutes" : (minutes == 60 ? "hour" : "\(minutes / 60) hours")).tag(minutes)
+                    }
+                }
+                .onChange(of: settings.weatherRefreshMinutes) { shelf.apply() }
+            } header: {
+                Text("Weather")
+            } footer: {
+                Text("Forecasts come from Open-Meteo. Only the chosen city's coordinates are sent. Continent never reads your location.")
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Pinned folders") {
                 if store.pinnedFolders.isEmpty {
                     Text("Pinned folders stay in the tray. Files dropped on them are copied in.")
@@ -181,6 +275,27 @@ struct SettingsView: View {
         // Approval happens in System Settings; pick it up when the user comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshLoginItem()
+        }
+    }
+
+    private func changeShelf(_ change: (inout ShelfLayout) -> Void) {
+        change(&settings.shelf)
+        shelf.apply()
+    }
+
+    private func searchPlaces() {
+        let name = citySearch.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        searching = true
+        Task {
+            defer { searching = false }
+            do {
+                placeResults = try await WeatherFeed.search(name)
+                weatherError = nil
+            } catch {
+                placeResults = []
+                weatherError = error.localizedDescription
+            }
         }
     }
 

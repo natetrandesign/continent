@@ -14,7 +14,7 @@ Full feature list and phases: [docs/ROADMAP.md](docs/ROADMAP.md).
 - Menu bar icon with Show tray, Settings, Clear tray, and Quit.
 - Settings: open at login, hover delay, islands on displays without a notch, pinned folders.
 
-## Phase 2 (current): live activities
+## Phase 2: live activities
 
 - **Now Playing:** while Music or Spotify plays, album art sits left of the camera and a moving waveform sits right of it. Open the island for a player card with previous, play/pause and next. Continent never launches a music app; controls only reach apps already open.
 - **Volume:** a short heads-up card shows the level when the output volume or mute changes.
@@ -24,6 +24,17 @@ Full feature list and phases: [docs/ROADMAP.md](docs/ROADMAP.md).
 - macOS asks once for permission to control Music and Spotify (Automation) and to read the Downloads folder.
 
 What Phase 2 does not do yet: replace the system volume HUD (needs Accessibility access), brightness, AirPods battery, an output device picker, a waveform that follows the real audio, or two activities at once. See the roadmap.
+
+## Phase 3 (current): the shelf
+
+Open the island and switch from **Tray** to **Shelf**, or press **Control-Option-V** from any app. Widgets sit side by side; add, remove and reorder them in Settings.
+
+- **Clipboard:** the last 20 pieces of copied text. Click one to copy it again. Kept in memory only, and copies from password managers (anything marked concealed or transient) are skipped. Only watches the clipboard while the widget is on the shelf.
+- **Calendar:** your next events and due reminders for today and tomorrow, from the Calendar and Reminders apps. Asks for access the first time you press Allow.
+- **Weather:** current conditions and today's high and low from Open-Meteo for a city you choose in Settings. Continent never reads your location; only the city's coordinates are sent. Refreshes every 15 minutes to 3 hours.
+- **System:** CPU (with a small graph), memory, free disk space, and network speed.
+- **Focus timer:** 25 minutes of focus, then a 5-minute break, with a chime at the end.
+- **Stay awake:** keeps the display from sleeping for 1 hour, 3 hours, or until you turn it off.
 
 ## Build and run
 
@@ -45,8 +56,8 @@ swift build && .build/debug/Continent --render-previews /tmp/continent-previews
 
 ## Layout
 
-- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings, the activity queue, battery and download rules. No UI, fully unit tested.
-- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value. `Activities/` holds the Music, Spotify, CoreAudio, battery and Downloads watchers.
+- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings, the activity queue, battery and download rules, and the shelf logic in `Shelf/` (layout, clipboard history, stats math, weather parsing, focus timer). No UI, fully unit tested.
+- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value. `Activities/` holds the Music, Spotify, CoreAudio, battery and Downloads watchers. `Shelf/` holds the widget services and views, and `HotKeys.swift` the Control-Option-V shortcut.
 - `Tests/ContinentCoreTests`: Swift Testing suites.
 
 ## Stack

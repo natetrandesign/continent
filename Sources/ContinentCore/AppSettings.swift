@@ -11,6 +11,10 @@ public final class AppSettings {
         public static let showVolume = "settings.activities.volume"
         public static let showBattery = "settings.activities.battery"
         public static let showDownloads = "settings.activities.downloads"
+        public static let shelfWidgets = "settings.shelf.widgets"
+        public static let weatherPlace = "settings.weather.place"
+        public static let temperatureUnit = "settings.weather.unit"
+        public static let weatherRefreshMinutes = "settings.weather.refreshMinutes"
     }
 
     public static let defaultHoverDelay: Double = 0.15
@@ -47,6 +51,33 @@ public final class AppSettings {
         didSet { defaults.set(showDownloads, forKey: Keys.showDownloads) }
     }
 
+    /// Widgets on the shelf, in order.
+    public var shelf: ShelfLayout {
+        didSet { defaults.set(shelf.storedNames, forKey: Keys.shelfWidgets) }
+    }
+
+    /// Where the weather widget reports for. Nil until the user picks a place.
+    public var weatherPlace: WeatherPlace? {
+        didSet {
+            if let weatherPlace, let data = try? JSONEncoder().encode(weatherPlace) {
+                defaults.set(data, forKey: Keys.weatherPlace)
+            } else {
+                defaults.removeObject(forKey: Keys.weatherPlace)
+            }
+        }
+    }
+
+    public var temperatureUnit: TemperatureUnit {
+        didSet { defaults.set(temperatureUnit.rawValue, forKey: Keys.temperatureUnit) }
+    }
+
+    public static let weatherRefreshChoices = [15, 30, 60, 180]
+
+    /// How often the weather widget asks for a new forecast.
+    public var weatherRefreshMinutes: Int {
+        didSet { defaults.set(weatherRefreshMinutes, forKey: Keys.weatherRefreshMinutes) }
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         hoverDelay = defaults.object(forKey: Keys.hoverDelay) as? Double ?? Self.defaultHoverDelay
@@ -55,5 +86,9 @@ public final class AppSettings {
         showVolume = defaults.object(forKey: Keys.showVolume) as? Bool ?? true
         showBattery = defaults.object(forKey: Keys.showBattery) as? Bool ?? true
         showDownloads = defaults.object(forKey: Keys.showDownloads) as? Bool ?? true
+        shelf = (defaults.stringArray(forKey: Keys.shelfWidgets)).map(ShelfLayout.init(storedNames:)) ?? .default
+        weatherPlace = defaults.data(forKey: Keys.weatherPlace).flatMap { try? JSONDecoder().decode(WeatherPlace.self, from: $0) }
+        temperatureUnit = defaults.string(forKey: Keys.temperatureUnit).flatMap(TemperatureUnit.init(rawValue:)) ?? .localDefault
+        weatherRefreshMinutes = defaults.object(forKey: Keys.weatherRefreshMinutes) as? Int ?? 30
     }
 }

@@ -79,6 +79,17 @@ struct TrayPanelView: View {
                 ErrorBanner(message: message) { model.errorMessage = nil }
                     .padding(.horizontal, IslandStyle.sideInset)
             }
+            if model.page == .shelf {
+                ShelfView(settings: model.settings, services: model.shelf, actions: actions)
+            } else {
+                trayContent
+            }
+        }
+        .padding(.bottom, IslandStyle.contentPadding - 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var trayContent: some View {
             HStack(alignment: .top, spacing: 10) {
                 if let info = model.nowPlaying.current {
                     NowPlayingCard(info: info) { command in actions.media(command, info.source) }
@@ -92,17 +103,21 @@ struct TrayPanelView: View {
                     tiles
                 }
             }
-        }
-        .padding(.bottom, IslandStyle.contentPadding - 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func tab(_ title: String, _ page: IslandPage) -> some View {
+        Button(title) { model.page = page }
+            .buttonStyle(.plain)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(model.page == page ? IslandStyle.primaryText : IslandStyle.secondaryText)
+            .accessibilityAddTraits(model.page == page ? .isSelected : [])
     }
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text("Tray")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(IslandStyle.primaryText)
-            if !store.items.isEmpty {
+            tab("Tray", .tray)
+            tab("Shelf", .shelf)
+            if model.page == .tray && !store.items.isEmpty {
                 Text(store.items.count == 1 ? "1 file" : "\(store.items.count) files")
                     .font(.system(size: 12))
                     .foregroundStyle(IslandStyle.secondaryText)
@@ -113,7 +128,9 @@ struct TrayPanelView: View {
                     .help("Remove every file from the tray. Files on disk are not touched.")
             }
             Spacer(minLength: cameraGap)
-            IslandIconButton(systemName: "pin", help: "Pin a folder", action: actions.pinFolder)
+            if model.page == .tray {
+                IslandIconButton(systemName: "pin", help: "Pin a folder", action: actions.pinFolder)
+            }
             IslandIconButton(systemName: "gearshape", help: "Settings", action: actions.openSettings)
         }
         .frame(height: model.layout.topBarHeight)

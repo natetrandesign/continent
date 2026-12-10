@@ -10,6 +10,7 @@ final class IslandManager {
     private let settings: AppSettings
     private let activities: ActivityCenter
     private let nowPlaying: NowPlayingStore
+    private let shelf: ShelfServices
     private let openSettings: () -> Void
     private var controllers: [IslandController] = []
     private var monitors: [Any] = []
@@ -22,8 +23,10 @@ final class IslandManager {
         settings: AppSettings,
         activities: ActivityCenter,
         nowPlaying: NowPlayingStore,
+        shelf: ShelfServices,
         openSettings: @escaping () -> Void
     ) {
+        self.shelf = shelf
         self.store = store
         self.settings = settings
         self.activities = activities
@@ -43,6 +46,7 @@ final class IslandManager {
                 screenFrame: screen.frame,
                 store: store,
                 settings: settings,
+                shelf: shelf,
                 activities: activities,
                 nowPlaying: nowPlaying,
                 openSettings: openSettings
@@ -58,12 +62,12 @@ final class IslandManager {
     /// Opens the island on the display with the menu bar, or on any display that has one.
     /// Returns false when no display has an island.
     @discardableResult
-    func showTrayOnPrimaryDisplay() -> Bool {
+    func showOnPrimaryDisplay(_ page: IslandPage) -> Bool {
         let primary = NSScreen.screens.first
         guard let target = controllers.first(where: { $0.screenFrame == primary?.frame }) ?? controllers.first else {
             return false
         }
-        target.expand(heldOpen: true)
+        target.show(page)
         return true
     }
 

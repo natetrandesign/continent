@@ -11,16 +11,10 @@ enum PromiseDrop {
         NSPasteboard.PasteboardType($0)
     }
 
-    /// True when the drag carries promised files and no real file URLs.
-    static func isPromiseOnly(_ types: [NSPasteboard.PasteboardType]?) -> Bool {
-        guard let types else { return false }
-        return !types.contains(.fileURL) && types.contains { Self.types.contains($0) }
-    }
-
     /// True for any drag that will end up as files in the tray: real or promised.
     static func carriesFiles(_ types: [NSPasteboard.PasteboardType]?) -> Bool {
         guard let types else { return false }
-        return types.contains(.fileURL) || isPromiseOnly(types)
+        return types.contains(.fileURL) || types.contains { Self.types.contains($0) }
     }
 
     /// Asks the source app to write its files, then moves each one into `folder` under a
@@ -59,8 +53,11 @@ enum PromiseDrop {
             var remaining = expected
             for _ in 0..<expected { group.enter() }
             receiver.receivePromisedFiles(atDestination: staging, options: [:], operationQueue: queue) { file, error in
-                let result: Result<URL, Error> = error.map { .failure($0) }
-                    ?? Result { try FileTransfer.moveIn(file, to: folder) }
+                let result: Result<URL, Error> = error.map { .failure($0) } ?? Result {
+                    let moved = try FileTransfer.moveIn(file, to: folder)
+                    SavedByContinent.shared.note(moved)
+                    return moved
+                }
                 lock.lock()
                 switch result {
                 case .success(let url): moved.append(url)
@@ -129,13 +126,17 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
         let point = swiftUIPoint(sender)
         let pasteboard = sender.draggingPasteboard
         defer { dropTarget.dragEnded() }
-        if let urls = pasteboard.readObjects(
-            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty {
-            return dropTarget.dropFiles(urls, at: point)
-        }
+        // Promises first. Photos also puts a file URL on the pasteboard, but it points at a
+        // low-resolution preview inside the Photos library; the promise delivers the real
+        // photo. Finder makes the same choice.
         let receivers = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
-        guard !receivers.isEmpty else { return false }
-        return dropTarget.dropPromises(receivers, at: point)
+        if !receivers.isEmpty {
+            return dropTarget.dropPromises(receivers, at: point)
+        }
+        let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL] ?? []
+        guard !urls.isEmpty else { return false }
+        return dropTarget.dropFiles(urls, at: point)
     }
 }

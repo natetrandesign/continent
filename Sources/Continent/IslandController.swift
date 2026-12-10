@@ -2,10 +2,19 @@ import AppKit
 import ContinentCore
 import SwiftUI
 
+enum IslandPage {
+    case tray
+    case shelf
+}
+
 @MainActor
 @Observable
 final class IslandModel {
     let layout: IslandLayout
+    let settings: AppSettings
+    /// Shared by every display's island.
+    let shelf: ShelfServices
+    var page: IslandPage = .tray
     /// Shared by every display's island.
     let activities: ActivityCenter
     let nowPlaying: NowPlayingStore
@@ -17,8 +26,10 @@ final class IslandModel {
     /// Pinned folder tiles in SwiftUI global coordinates, for drops SwiftUI doesn't route.
     var pinnedTileFrames: [URL: CGRect] = [:]
 
-    init(layout: IslandLayout, activities: ActivityCenter, nowPlaying: NowPlayingStore) {
+    init(layout: IslandLayout, settings: AppSettings, shelf: ShelfServices, activities: ActivityCenter, nowPlaying: NowPlayingStore) {
         self.layout = layout
+        self.settings = settings
+        self.shelf = shelf
         self.activities = activities
         self.nowPlaying = nowPlaying
     }
@@ -74,6 +85,7 @@ final class IslandController {
         screenFrame: CGRect,
         store: TrayStore,
         settings: AppSettings,
+        shelf: ShelfServices,
         activities: ActivityCenter,
         nowPlaying: NowPlayingStore,
         receivedFilesFolder: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -85,7 +97,7 @@ final class IslandController {
         self.screenFrame = screenFrame
         self.store = store
         self.settings = settings
-        self.model = IslandModel(layout: layout, activities: activities, nowPlaying: nowPlaying)
+        self.model = IslandModel(layout: layout, settings: settings, shelf: shelf, activities: activities, nowPlaying: nowPlaying)
         self.panel = IslandPanel(frame: layout.windowFrame)
 
         let actions = IslandActions(
@@ -124,6 +136,12 @@ final class IslandController {
 
     func showError(_ message: String) {
         model.errorMessage = message
+    }
+
+    /// Opens the island on a page, from the menu bar or the keyboard shortcut.
+    func show(_ page: IslandPage) {
+        model.page = page
+        expand(heldOpen: true)
     }
 
     func close() {
@@ -270,7 +288,11 @@ final class IslandController {
     private func copy(_ urls: [URL], into folder: URL) {
         FocusReturn.giveBack()
         Task { @MainActor [weak self] in
-            let result = await Task.detached { FileTransfer.copy(urls, into: folder) }.value
+            let result = await Task.detached {
+                let result = FileTransfer.copy(urls, into: folder)
+                result.copied.forEach(SavedByContinent.shared.note)
+                return result
+            }.value
             guard let self, !result.failures.isEmpty else { return }
             self.model.errorMessage = result.failures.map(\.message).joined(separator: " ")
         }
@@ -296,7 +318,11 @@ extension IslandController: IslandDropTarget {
         let over = model.isExpanded ? openZone.contains(mouse) : hotZone.contains(mouse)
         if over != model.isDropTargeted {
             model.isDropTargeted = over
-            if over { expand() }
+            if over {
+                // Files go to the tray, so show it.
+                model.page = .tray
+                expand()
+            }
         }
         let folder = over && model.isExpanded ? pinnedFolder(at: point) : nil
         if folder != model.dropTargetFolder { model.dropTargetFolder = folder }
