@@ -8,18 +8,25 @@ final class SettingsWindowController {
     private let settings: AppSettings
     private let store: TrayStore
     private let onDisplaysChanged: () -> Void
+    private let onActivitiesChanged: () -> Void
     private var window: NSWindow?
 
-    init(settings: AppSettings, store: TrayStore, onDisplaysChanged: @escaping () -> Void) {
+    init(
+        settings: AppSettings,
+        store: TrayStore,
+        onDisplaysChanged: @escaping () -> Void,
+        onActivitiesChanged: @escaping () -> Void
+    ) {
         self.settings = settings
         self.store = store
         self.onDisplaysChanged = onDisplaysChanged
+        self.onActivitiesChanged = onActivitiesChanged
     }
 
     func show() {
         if window == nil {
             let window = NSWindow(
-                contentRect: CGRect(x: 0, y: 0, width: 480, height: 470),
+                contentRect: CGRect(x: 0, y: 0, width: 480, height: 620),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
@@ -29,7 +36,8 @@ final class SettingsWindowController {
             window.contentView = NSHostingView(rootView: SettingsView(
                 settings: settings,
                 store: store,
-                onDisplaysChanged: onDisplaysChanged
+                onDisplaysChanged: onDisplaysChanged,
+                onActivitiesChanged: onActivitiesChanged
             ))
             window.center()
             self.window = window
@@ -55,6 +63,7 @@ struct SettingsView: View {
     @Bindable var settings: AppSettings
     let store: TrayStore
     let onDisplaysChanged: () -> Void
+    let onActivitiesChanged: () -> Void
 
     @State private var openAtLogin = LoginItem.isEnabled
     @State private var loginError: String?
@@ -83,6 +92,22 @@ struct SettingsView: View {
                 }
                 Toggle("Show the island on displays without a notch", isOn: $settings.showOnDisplaysWithoutNotch)
                     .onChange(of: settings.showOnDisplaysWithoutNotch) { onDisplaysChanged() }
+            }
+
+            Section {
+                Toggle("Now Playing from Music and Spotify", isOn: $settings.showNowPlaying)
+                    .onChange(of: settings.showNowPlaying) { onActivitiesChanged() }
+                Toggle("Volume changes", isOn: $settings.showVolume)
+                    .onChange(of: settings.showVolume) { onActivitiesChanged() }
+                Toggle("Low battery and charging", isOn: $settings.showBattery)
+                    .onChange(of: settings.showBattery) { onActivitiesChanged() }
+                Toggle("Finished downloads", isOn: $settings.showDownloads)
+                    .onChange(of: settings.showDownloads) { onActivitiesChanged() }
+            } header: {
+                Text("Live activities")
+            } footer: {
+                Text("macOS asks once for permission to control Music and Spotify, and to read your Downloads folder.")
+                    .foregroundStyle(.secondary)
             }
 
             Section("Pinned folders") {
@@ -126,7 +151,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 470)
+        .frame(width: 480, height: 620)
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {

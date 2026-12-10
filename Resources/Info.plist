@@ -24,6 +24,10 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Continent shows what's playing in Music and Spotify and controls playback from the island.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Continent shows a short heads-up in the island when a download finishes.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

@@ -54,14 +54,65 @@ enum PreviewRenderer {
         try write(notched, expanded: true, store: fullStore, error: "Shot list v3.docx no longer exists.",
                   to: output.appendingPathComponent("4-notch-error.png"))
         try writeTiles(store: fullStore, to: output.appendingPathComponent("5-tiles.png"))
+
+        // Phase 2: live activities.
+        let track = NowPlayingInfo(
+            title: "Nocturne in E-flat", artist: "Night Office", album: "Evening",
+            isPlaying: true, duration: 245, source: .music, artwork: try sampleArtwork()
+        )
+        let playing = ActivityCenter(autoExpire: false)
+        playing.post(.nowPlaying(track))
+        let nowPlaying = NowPlayingStore()
+        nowPlaying.current = track
+
+        try write(notched, expanded: false, store: emptyStore, activities: playing, nowPlaying: nowPlaying,
+                  to: output.appendingPathComponent("6-notch-now-playing.png"))
+        try write(plain, expanded: false, store: emptyStore, activities: playing, nowPlaying: nowPlaying,
+                  to: output.appendingPathComponent("7-no-notch-now-playing.png"))
+        try write(notched, expanded: true, store: emptyStore, activities: playing, nowPlaying: nowPlaying,
+                  to: output.appendingPathComponent("8-notch-tray-with-player.png"))
+
+        let headsUps: [(String, ActivityContent)] = [
+            ("9-volume", .volume(level: 0.62, muted: false)),
+            ("10-download", .download(fileName: "Stella Booth contract signed.pdf", byteCount: 2_480_000, folderName: "Downloads")),
+            ("11-battery-low", .batteryLow(percent: 9)),
+            ("12-charging", .charging(percent: 41)),
+        ]
+        for (name, content) in headsUps {
+            let center = ActivityCenter(autoExpire: false)
+            center.post(.nowPlaying(track))
+            center.post(content, duration: 5)
+            try write(notched, expanded: false, store: emptyStore, activities: center, nowPlaying: nowPlaying,
+                      to: output.appendingPathComponent("\(name).png"))
+        }
+    }
+
+    private static let previewActions = IslandActions(
+        addToTray: { _ in }, copyIntoFolder: { _, _ in }, pinFolder: {}, openSettings: {},
+        dropTargetChanged: { _ in }, showError: { _ in }, media: { _, _ in }
+    )
+
+    /// A warm gradient standing in for album art.
+    private static func sampleArtwork() throws -> Data {
+        let image = NSImage(size: NSSize(width: 120, height: 120), flipped: false) { rect in
+            NSGradient(colors: [
+                NSColor(red: 0.90, green: 0.78, blue: 0.43, alpha: 1),
+                NSColor(red: 0.85, green: 0.22, blue: 0.17, alpha: 1),
+                NSColor(red: 0.04, green: 0.05, blue: 0.14, alpha: 1),
+            ])?.draw(in: rect, angle: -60)
+            return true
+        }
+        guard let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return png
     }
 
     /// The renderer can't draw ScrollView contents, so tiles get their own image.
     private static func writeTiles(store: TrayStore, to url: URL) throws {
-        let actions = IslandActions(
-            addToTray: { _ in }, copyIntoFolder: { _, _ in }, pinFolder: {}, openSettings: {},
-            dropTargetChanged: { _ in }, showError: { _ in }
-        )
+        let actions = previewActions
         let view = HStack(spacing: 8) {
             ForEach(store.items) { item in
                 TrayTile(url: item.url, kind: .file, onRemove: {}, actions: actions, store: store)
@@ -85,15 +136,18 @@ enum PreviewRenderer {
         expanded: Bool,
         store: TrayStore,
         error: String? = nil,
+        activities: ActivityCenter? = nil,
+        nowPlaying: NowPlayingStore? = nil,
         to url: URL
     ) throws {
-        let model = IslandModel(layout: layout)
+        let model = IslandModel(
+            layout: layout,
+            activities: activities ?? ActivityCenter(autoExpire: false),
+            nowPlaying: nowPlaying ?? NowPlayingStore()
+        )
         model.isExpanded = expanded
         model.errorMessage = error
-        let actions = IslandActions(
-            addToTray: { _ in }, copyIntoFolder: { _, _ in }, pinFolder: {}, openSettings: {},
-            dropTargetChanged: { _ in }, showError: { _ in }
-        )
+        let actions = previewActions
         // Grey backdrop standing in for a desktop, so the black island is visible.
         let view = ZStack(alignment: .top) {
             Color(red: 0.42, green: 0.45, blue: 0.52)

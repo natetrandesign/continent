@@ -9,15 +9,28 @@ struct IslandRootView: View {
     let store: TrayStore
     let actions: IslandActions
 
+    /// How the closed island is drawn right now (ignored while open).
+    private var presentation: CollapsedPresentation {
+        CollapsedPresentation(model.activities.current)
+    }
+
     private var size: CGSize {
-        model.isExpanded ? model.layout.expandedRect.size : model.layout.collapsedRect.size
+        model.isExpanded
+            ? model.layout.expandedRect.size
+            : IslandMetrics.collapsedSize(for: model.layout, presentation: presentation)
     }
 
     private var shape: NotchShape {
-        NotchShape(
-            topRadius: model.isExpanded ? IslandStyle.expandedTopRadius : IslandStyle.collapsedTopRadius,
-            bottomRadius: model.isExpanded ? IslandStyle.expandedBottomRadius : IslandStyle.collapsedBottomRadius
-        )
+        if model.isExpanded {
+            return NotchShape(topRadius: IslandStyle.expandedTopRadius, bottomRadius: IslandStyle.expandedBottomRadius)
+        }
+        let radii = IslandStyle.collapsedRadii(presentation)
+        return NotchShape(topRadius: radii.top, bottomRadius: radii.bottom)
+    }
+
+    /// Open, or a heads-up card hanging over other windows.
+    private var isRaised: Bool {
+        model.isExpanded || presentation == .peek
     }
 
     var body: some View {
@@ -26,6 +39,10 @@ struct IslandRootView: View {
             if model.isExpanded {
                 TrayPanelView(model: model, store: store, actions: actions)
                     .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+            } else if let activity = model.activities.current {
+                CollapsedActivityView(activity: activity, layout: model.layout)
+                    .id(activity.kind)
+                    .transition(.opacity)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -36,8 +53,10 @@ struct IslandRootView: View {
             }
         }
         // Two soft shadows read as more natural than one big one.
-        .shadow(color: .black.opacity(model.isExpanded ? 0.30 : 0), radius: 3, y: 2)
-        .shadow(color: .black.opacity(model.isExpanded ? 0.22 : 0), radius: 14, y: 8)
+        .shadow(color: .black.opacity(isRaised ? 0.30 : 0), radius: 3, y: 2)
+        .shadow(color: .black.opacity(isRaised ? 0.22 : 0), radius: 14, y: 8)
+        .animation(IslandStyle.spring, value: presentation)
+        .animation(IslandStyle.spring, value: model.activities.current?.kind)
         .dropDestination(for: URL.self) { urls, _ in
             actions.addToTray(urls)
             return true
@@ -65,11 +84,18 @@ struct TrayPanelView: View {
                 ErrorBanner(message: message) { model.errorMessage = nil }
                     .padding(.horizontal, IslandStyle.sideInset)
             }
-            if store.items.isEmpty && store.pinnedFolders.isEmpty {
-                EmptyTrayView(isDropTargeted: model.isDropTargeted, pinFolder: actions.pinFolder)
-                    .padding(.horizontal, IslandStyle.sideInset)
-            } else {
-                tiles
+            HStack(alignment: .top, spacing: 10) {
+                if let info = model.nowPlaying.current {
+                    NowPlayingCard(info: info) { command in actions.media(command, info.source) }
+                        .padding(.leading, IslandStyle.sideInset)
+                }
+                if store.items.isEmpty && store.pinnedFolders.isEmpty {
+                    EmptyTrayView(isDropTargeted: model.isDropTargeted, pinFolder: actions.pinFolder)
+                        .padding(.leading, model.nowPlaying.current == nil ? IslandStyle.sideInset : 0)
+                        .padding(.trailing, IslandStyle.sideInset)
+                } else {
+                    tiles
+                }
             }
         }
         .padding(.bottom, IslandStyle.contentPadding - 4)
@@ -127,7 +153,8 @@ struct TrayPanelView: View {
                     )
                 }
             }
-            .padding(.horizontal, IslandStyle.sideInset)
+            .padding(.leading, model.nowPlaying.current == nil ? IslandStyle.sideInset : 8)
+            .padding(.trailing, IslandStyle.sideInset)
         }
         // Fade the edges so scrolling content doesn't hit a hard cut.
         .mask(
@@ -258,6 +285,8 @@ struct EmptyTrayView: View {
             Spacer(minLength: 12)
             Button("Pin a folder", action: pinFolder)
                 .buttonStyle(IslandPillButtonStyle())
+                // Text wraps when space is tight (beside the player card); the button never truncates.
+                .fixedSize()
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

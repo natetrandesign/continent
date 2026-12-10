@@ -6,7 +6,10 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = TrayStore()
     private let settings = AppSettings()
+    private let activities = ActivityCenter()
+    private let nowPlaying = NowPlayingStore()
     private var islands: IslandManager!
+    private var monitors: ActivityMonitors!
     private var statusItem: NSStatusItem!
     private var settingsWindow: SettingsWindowController!
 
@@ -14,14 +17,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         islands = IslandManager(
             store: store,
             settings: settings,
+            activities: activities,
+            nowPlaying: nowPlaying,
             openSettings: { [weak self] in self?.showSettings() }
+        )
+        monitors = ActivityMonitors(
+            settings: settings,
+            activities: activities,
+            nowPlaying: nowPlaying,
+            reportError: { [weak self] message in
+                NSLog("Continent: \(message)")
+                self?.islands.showError(message)
+            }
         )
         settingsWindow = SettingsWindowController(
             settings: settings,
             store: store,
-            onDisplaysChanged: { [weak self] in self?.islands.rebuild() }
+            onDisplaysChanged: { [weak self] in self?.islands.rebuild() },
+            onActivitiesChanged: { [weak self] in self?.monitors.apply() }
         )
         islands.rebuild()
+        monitors.apply()
         setUpStatusItem()
 
         NotificationCenter.default.addObserver(

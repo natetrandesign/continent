@@ -1,3 +1,4 @@
+import ContinentCore
 import SwiftUI
 
 /// Every tunable look-and-feel value for the island lives here.
@@ -29,6 +30,15 @@ enum IslandStyle {
     static let border = Color.white.opacity(0.10)
     static let dropHighlight = Color.white.opacity(0.45)
     static let danger = Color(red: 1.0, green: 0.47, blue: 0.43)
+    static let positive = Color(red: 0.45, green: 0.86, blue: 0.55)
+
+    /// Closed-island corner radii per presentation: (top flare, bottom).
+    static func collapsedRadii(_ presentation: CollapsedPresentation) -> (top: CGFloat, bottom: CGFloat) {
+        switch presentation {
+        case .idle, .wings: (collapsedTopRadius, collapsedBottomRadius)
+        case .peek: (10, 22)
+        }
+    }
 }
 
 /// The island outline: flared top corners that meet the screen edge, rounded bottom corners.

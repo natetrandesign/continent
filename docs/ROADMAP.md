@@ -30,12 +30,24 @@ Everything Droppy's site lists, grouped by phase. Difficulty notes are my estima
 
 ### Phase 2: media and live activities
 
-- Now Playing: album art, play/pause/skip, output device picker (Apple Music, Spotify)
-- Music waveform beside the camera while playing
-- Volume and brightness HUD capsule that replaces the system HUD
-- Battery low alert, AirPods battery ring
-- Download-finished activity (file, size, destination)
+Shipped (2026-12-10):
+
+- Now Playing for Music and Spotify: album art, play/pause/skip, waveform beside the camera
+- Volume heads-up (shown alongside the system HUD, not replacing it)
+- Battery low alerts at 20/10/5% and a charging heads-up
+- Download-finished heads-up (file, size, folder)
+
+How it works: Music and Spotify post distributed notifications on every track and play-state change, so there is no polling. AppleScript reads the track at launch, fetches artwork and sends controls, and only talks to apps that are already running. Volume uses CoreAudio property listeners, battery uses IOKit power-source notifications, and downloads use a file-system watcher on ~/Downloads with a short settle delay.
+
+Deferred:
+
+- Replacing the system volume and brightness HUD (needs Accessibility access to swallow media keys)
+- Brightness (no public API for built-in display brightness changes)
+- AirPods battery ring (Bluetooth battery reads are private API)
+- Output device picker
+- Waveform driven by real audio levels (needs audio capture permission; today it is decorative)
 - Two activities at once (side bubbles)
+- Now Playing for browsers and other apps (the system-wide Now Playing API is private)
 
 ### Phase 3: shelf and widgets
 

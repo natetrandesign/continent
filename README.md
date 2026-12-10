@@ -4,7 +4,7 @@ A macOS menu bar utility that lives in the notch. On displays without a notch it
 
 Full feature list and phases: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Phase 1 (current)
+## Phase 1: the island and file tray
 
 - The island opens when you rest the pointer on the notch, click it, or drag files to it. It closes when the pointer leaves or you click elsewhere.
 - **File tray:** drop files on the island to hold them, and drag them back out into any app. The tray keeps a reference to each file and never copies it, and the tray is kept across relaunches.
@@ -12,6 +12,17 @@ Full feature list and phases: [docs/ROADMAP.md](docs/ROADMAP.md).
 - One island per display. Displays without a notch can be turned off in settings.
 - Menu bar icon with Show tray, Settings, Clear tray, and Quit.
 - Settings: open at login, hover delay, islands on displays without a notch, pinned folders.
+
+## Phase 2 (current): live activities
+
+- **Now Playing:** while Music or Spotify plays, album art sits left of the camera and a moving waveform sits right of it. Open the island for a player card with previous, play/pause and next. Continent never launches a music app; controls only reach apps already open.
+- **Volume:** a short heads-up card shows the level when the output volume or mute changes.
+- **Battery:** a heads-up at 20%, 10% and 5% while on battery, and a short "Charging" card when you plug in.
+- **Downloads:** a heads-up when a file finishes arriving in ~/Downloads. Partial browser files (`.crdownload`, `.download`, `.part`) are ignored.
+- Heads-ups take over the island for a few seconds, then it falls back to Now Playing. Each activity can be turned off in settings.
+- macOS asks once for permission to control Music and Spotify (Automation) and to read the Downloads folder.
+
+What Phase 2 does not do yet: replace the system volume HUD (needs Accessibility access), brightness, AirPods battery, an output device picker, a waveform that follows the real audio, or two activities at once. See the roadmap.
 
 ## Build and run
 
@@ -33,8 +44,8 @@ swift build && .build/debug/Continent --render-previews /tmp/continent-previews
 
 ## Layout
 
-- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings. No UI, fully unit tested.
-- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value.
+- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings, the activity queue, battery and download rules. No UI, fully unit tested.
+- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value. `Activities/` holds the Music, Spotify, CoreAudio, battery and Downloads watchers.
 - `Tests/ContinentCoreTests`: Swift Testing suites.
 
 ## Stack

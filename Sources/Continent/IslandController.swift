@@ -6,12 +6,17 @@ import SwiftUI
 @Observable
 final class IslandModel {
     let layout: IslandLayout
+    /// Shared by every display's island.
+    let activities: ActivityCenter
+    let nowPlaying: NowPlayingStore
     var isExpanded = false
     var isDropTargeted = false
     var errorMessage: String?
 
-    init(layout: IslandLayout) {
+    init(layout: IslandLayout, activities: ActivityCenter, nowPlaying: NowPlayingStore) {
         self.layout = layout
+        self.activities = activities
+        self.nowPlaying = nowPlaying
     }
 }
 
@@ -23,6 +28,7 @@ struct IslandActions {
     var openSettings: () -> Void
     var dropTargetChanged: (Bool) -> Void
     var showError: (String) -> Void
+    var media: (MediaController.Command, MediaSource) -> Void
 }
 
 /// Owns one display's island window and decides when it opens and closes.
@@ -48,7 +54,11 @@ final class IslandController {
     /// Opened from the menu bar: stay open until the pointer visits, or a click lands outside.
     private var heldOpen = false
 
-    private var hotZone: CGRect { layout.collapsedRect.insetBy(dx: -6, dy: -6) }
+    /// The closed island as drawn right now (it grows for activities), plus a margin.
+    private var hotZone: CGRect {
+        IslandMetrics.collapsedRect(for: layout, presentation: CollapsedPresentation(model.activities.current))
+            .insetBy(dx: -6, dy: -6)
+    }
     private var openZone: CGRect { layout.expandedRect.insetBy(dx: -12, dy: -12) }
 
     init(
@@ -56,13 +66,15 @@ final class IslandController {
         screenFrame: CGRect,
         store: TrayStore,
         settings: AppSettings,
+        activities: ActivityCenter,
+        nowPlaying: NowPlayingStore,
         openSettings: @escaping () -> Void
     ) {
         self.layout = layout
         self.screenFrame = screenFrame
         self.store = store
         self.settings = settings
-        self.model = IslandModel(layout: layout)
+        self.model = IslandModel(layout: layout, activities: activities, nowPlaying: nowPlaying)
         self.panel = IslandPanel(frame: layout.windowFrame)
 
         let actions = IslandActions(
@@ -74,7 +86,14 @@ final class IslandController {
                 openSettings()
             },
             dropTargetChanged: { [weak self] targeted in self?.dropTargetChanged(targeted) },
-            showError: { [weak self] message in self?.model.errorMessage = message }
+            showError: { [weak self] message in self?.model.errorMessage = message },
+            media: { [weak self] command, source in
+                do {
+                    try MediaController.send(command, to: source)
+                } catch {
+                    self?.model.errorMessage = error.localizedDescription
+                }
+            }
         )
         let host = NSHostingView(rootView: IslandRootView(model: model, store: store, actions: actions))
         // Keep SwiftUI from resizing the window; the island animates inside a fixed window.
@@ -82,6 +101,10 @@ final class IslandController {
         panel.contentView = host
         panel.setFrame(layout.windowFrame, display: true)
         panel.orderFrontRegardless()
+    }
+
+    func showError(_ message: String) {
+        model.errorMessage = message
     }
 
     func close() {

@@ -8,6 +8,8 @@ import ContinentCore
 final class IslandManager {
     private let store: TrayStore
     private let settings: AppSettings
+    private let activities: ActivityCenter
+    private let nowPlaying: NowPlayingStore
     private let openSettings: () -> Void
     private var controllers: [IslandController] = []
     private var monitors: [Any] = []
@@ -15,9 +17,17 @@ final class IslandManager {
     /// drag pasteboard after it starts, so a changed count means "this drag carries data".
     private var dragChangeCountAtPress = NSPasteboard(name: .drag).changeCount
 
-    init(store: TrayStore, settings: AppSettings, openSettings: @escaping () -> Void) {
+    init(
+        store: TrayStore,
+        settings: AppSettings,
+        activities: ActivityCenter,
+        nowPlaying: NowPlayingStore,
+        openSettings: @escaping () -> Void
+    ) {
         self.store = store
         self.settings = settings
+        self.activities = activities
+        self.nowPlaying = nowPlaying
         self.openSettings = openSettings
         installMonitors()
     }
@@ -32,9 +42,16 @@ final class IslandManager {
                 screenFrame: screen.frame,
                 store: store,
                 settings: settings,
+                activities: activities,
+                nowPlaying: nowPlaying,
                 openSettings: openSettings
             )
         }
+    }
+
+    /// Shows a message in every island. Errors from background monitors land here.
+    func showError(_ message: String) {
+        controllers.forEach { $0.showError(message) }
     }
 
     /// Opens the island on the display with the menu bar.
