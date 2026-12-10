@@ -6,7 +6,7 @@ Status: planning. No app code yet.
 
 ## Planned scope
 
-To be defined. See issues once the MVP is scoped.
+Full feature list and phases: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Stack
 

@@ -1,0 +1,94 @@
+# Continent roadmap
+
+Goal: a personal macOS notch utility with feature parity to Droppy (getdroppy.app), built from scratch for my own Mac and for learning Swift and macOS.
+
+## Ground rules
+
+- **Copy features, not the product.** Features are ideas and fair game. Droppy's code, name, icons, artwork, screenshots and marketing copy are not. Nothing is decompiled or lifted from their app bundle.
+- **Source of truth for features:** the public pages on getdroppy.app, read 2026-12-10. Anything that page doesn't describe gets designed fresh.
+- **Personal use first.** No App Store, no licensing, no sales. If this ever becomes a product, revisit naming, signing, notarization and differentiation.
+- **Ship in phases.** Each phase ends with a working app on my Mac. No phase over about two weeks.
+
+## Build setup
+
+- Swift 6.3 via Command Line Tools, Swift Package Manager. Xcode is not installed.
+- An `.app` bundle is produced by a script around `swift build` (Info.plist, `LSUIElement`, ad-hoc codesign).
+- macOS 14+ target. Dev machine runs macOS 27.
+
+## Feature inventory
+
+Everything Droppy's site lists, grouped by phase. Difficulty notes are my estimates, not verified yet.
+
+### Phase 1: the island (core)
+
+- Notch-anchored panel that expands on hover, collapses on exit
+- Floating island on Macs and displays without a notch
+- Multi-display support (island on each display)
+- File Tray: drop files into the island, drag them back out
+- Pinned folders in the tray
+- Basic settings window, launch at login
+
+### Phase 2: media and live activities
+
+- Now Playing: album art, play/pause/skip, output device picker (Apple Music, Spotify)
+- Music waveform beside the camera while playing
+- Volume and brightness HUD capsule that replaces the system HUD
+- Battery low alert, AirPods battery ring
+- Download-finished activity (file, size, destination)
+- Two activities at once (side bubbles)
+
+### Phase 3: shelf and widgets
+
+- Customizable shelf: add, move and resize widgets in an editor
+- Clipboard history with global shortcut
+- Calendar and Reminders (EventKit), Google Calendar later
+- Weather (configurable refresh)
+- System Stats: CPU, memory, GPU, temperature, disk, battery, network graphs
+- Notes (sync with Apple Notes: hard, AppleScript only)
+- Pomodoro, Stay Awake
+- Widget folders (stack two icons into a folder)
+
+### Phase 4: file actions
+
+- Tracked folders (watch a folder, new files appear in the tray)
+- Zip, unzip, compress images and PDFs, convert, rename, reorder
+- Screenshot and screen recording capture with a quick editor
+- Share by link (needs a storage backend: Google Drive, Dropbox, or my own)
+
+### Phase 5: the Droplets (plug-in modules)
+
+Droppy ships 56. Each becomes an optional module that can be turned on or off.
+
+- **Productivity:** Action Ring, Thunderstorm (search + act), DropClip (act on selected text), Quick Translate, Calculator, Emoji Picker, Notes, Teleprompter, Meetings, Window Snap, Finder Services, Keys, KeyWipe, Magnify, Text Capture (OCR), Voice Transcribe, Element Capture, Remove Background, Camera (mirror)
+- **Media:** Apple Music Controls, Spotify, Lyrics (synced), Audio Control (per-app volume: hard, needs an audio driver or private API)
+- **System:** System Stats, Batteries, Cleaner (app uninstaller), Notifications (reply in island: hard, no public API), Lid Fold, Breather, Stay Awake, Fringe, LiquidMouse
+- **Developer and AI:** Agents (watch Claude Code, Codex, Cursor tool calls), AI Stats, OpenRouter Usage, MCP, Xcode Builds, Termi-Notch (terminal in the notch), Devly
+- **Integrations with other apps:** Alfred Workflow, Obsidian, Things 3, Plane Tasks, LocalSend, DockDoor, Thaw, Kaset, CleanMyMac, Mechey, Pixpaw
+- **Data:** Weather, Calendar, Stocks & Crypto, Sales, Pomodoro
+- **Cloud:** Droppy Cloud equivalent (see Phase 7)
+
+Several names are other people's apps. Those modules talk to the app if it's installed; they don't reimplement it.
+
+### Phase 6: lock screen and floating player
+
+- Lock screen Now Playing with full-bleed art, clock, lyrics, queue, artist page
+- Floating mini player at high refresh rate
+- **Risk:** macOS gives third-party apps no supported way to draw on the lock screen. Droppy may use private APIs or a window-level trick. Needs a spike before committing.
+
+### Phase 7: phone companion and sync
+
+- iPhone and Android companion apps (clipboard, files, some modules)
+- Beam: send photos, files and text phone to Mac, end-to-end encrypted
+- Sync service with per-user keys
+- These are separate projects with their own repos. Out of scope until Phases 1 to 4 are done.
+
+### Polish (ongoing)
+
+- Liquid Glass styling, low-battery visual mode, pause work while locked or asleep
+- Localization (Droppy ships 28 languages; English first)
+
+## Non-goals for now
+
+- Selling it, licensing, trials
+- Matching Droppy's visual design pixel for pixel
+- Phone apps before the Mac app is useful daily
