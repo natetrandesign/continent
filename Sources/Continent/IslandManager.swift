@@ -1,0 +1,97 @@
+import AppKit
+import ContinentCore
+
+/// One island per display. Watches the pointer system-wide and tells each island where it is.
+///
+/// Mouse-move and drag monitors don't need Accessibility permission (only keyboard monitors do).
+@MainActor
+final class IslandManager {
+    private let store: TrayStore
+    private let settings: AppSettings
+    private let openSettings: () -> Void
+    private var controllers: [IslandController] = []
+    private var monitors: [Any] = []
+    /// Drag pasteboard change count at the last mouse-down. A file drag writes to the
+    /// drag pasteboard after it starts, so a changed count means "this drag carries data".
+    private var dragChangeCountAtPress = NSPasteboard(name: .drag).changeCount
+
+    init(store: TrayStore, settings: AppSettings, openSettings: @escaping () -> Void) {
+        self.store = store
+        self.settings = settings
+        self.openSettings = openSettings
+        installMonitors()
+    }
+
+    func rebuild() {
+        controllers.forEach { $0.close() }
+        controllers = NSScreen.screens.compactMap { screen in
+            let layout = Self.layout(for: screen)
+            if !layout.hasNotch && !settings.showOnDisplaysWithoutNotch { return nil }
+            return IslandController(
+                layout: layout,
+                screenFrame: screen.frame,
+                store: store,
+                settings: settings,
+                openSettings: openSettings
+            )
+        }
+    }
+
+    /// Opens the island on the display with the menu bar.
+    func showTrayOnPrimaryDisplay() {
+        guard let primary = NSScreen.screens.first else { return }
+        let target = controllers.first { $0.screenFrame == primary.frame } ?? controllers.first
+        target?.expand(heldOpen: true)
+    }
+
+    static func layout(for screen: NSScreen) -> IslandLayout {
+        NotchGeometry.layout(
+            screenFrame: screen.frame,
+            visibleFrame: screen.visibleFrame,
+            safeAreaTop: screen.safeAreaInsets.top,
+            auxiliaryLeftWidth: screen.auxiliaryTopLeftArea?.width,
+            auxiliaryRightWidth: screen.auxiliaryTopRightArea?.width
+        )
+    }
+
+    private func installMonitors() {
+        let mask: NSEvent.EventTypeMask = [
+            .mouseMoved, .leftMouseDragged, .leftMouseDown, .leftMouseUp, .rightMouseDown,
+        ]
+        // Events going to other apps.
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
+        }) {
+            monitors.append(global)
+        }
+        // Events going to Continent's own windows.
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
+            return event
+        }) {
+            monitors.append(local)
+        }
+    }
+
+    private func handle(_ event: NSEvent) {
+        let point = NSEvent.mouseLocation
+        let pointerEvent: IslandController.PointerEvent
+        switch event.type {
+        case .mouseMoved:
+            pointerEvent = .moved
+        case .leftMouseDragged:
+            let pasteboard = NSPasteboard(name: .drag)
+            let carriesFiles = pasteboard.changeCount != dragChangeCountAtPress
+                && (pasteboard.types?.contains(.fileURL) ?? false)
+            pointerEvent = .dragged(carryingFiles: carriesFiles)
+        case .leftMouseDown, .rightMouseDown:
+            dragChangeCountAtPress = NSPasteboard(name: .drag).changeCount
+            pointerEvent = .pressed
+        case .leftMouseUp:
+            pointerEvent = .released
+        default:
+            return
+        }
+        controllers.forEach { $0.handle(pointerEvent, at: point) }
+    }
+}

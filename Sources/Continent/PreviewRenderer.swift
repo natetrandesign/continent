@@ -1,0 +1,121 @@
+#if DEBUG
+import AppKit
+import ContinentCore
+import SwiftUI
+
+/// Debug builds only: `Continent --render-previews <folder>` writes PNGs of the island's
+/// states and exits. Used to check the look without a notch or screen-recording access.
+@MainActor
+enum PreviewRenderer {
+    static func runIfRequested() {
+        let args = CommandLine.arguments
+        guard let flag = args.firstIndex(of: "--render-previews"), flag + 1 < args.count else { return }
+        let output = URL(fileURLWithPath: args[flag + 1], isDirectory: true)
+        do {
+            try render(to: output)
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("Preview render failed: \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    private static func render(to output: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: output, withIntermediateDirectories: true)
+        let samples = output.appendingPathComponent("samples", isDirectory: true)
+        try fm.createDirectory(at: samples, withIntermediateDirectories: true)
+        let files = ["Contact sheet.pdf", "IMG_2041.jpg", "Shot list v3.docx", "Booth overlay.png", "Notes.txt"]
+        for name in files {
+            try Data("sample".utf8).write(to: samples.appendingPathComponent(name))
+        }
+        let folder = samples.appendingPathComponent("Client deliveries", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let notched = NotchGeometry.layout(
+            screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 950),
+            safeAreaTop: 32, auxiliaryLeftWidth: 662, auxiliaryRightWidth: 662
+        )
+        let plain = NotchGeometry.layout(
+            screenFrame: CGRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: CGRect(x: 0, y: 0, width: 2560, height: 1410),
+            safeAreaTop: 0, auxiliaryLeftWidth: nil, auxiliaryRightWidth: nil
+        )
+
+        let emptyStore = TrayStore(defaults: try scratchDefaults())
+        let fullStore = TrayStore(defaults: try scratchDefaults())
+        fullStore.add(files.reversed().map { samples.appendingPathComponent($0) })
+        try fullStore.pin(folder)
+
+        try write(plain, expanded: false, store: emptyStore, to: output.appendingPathComponent("1-no-notch-collapsed.png"))
+        try write(plain, expanded: true, store: emptyStore, to: output.appendingPathComponent("2-no-notch-empty.png"))
+        try write(notched, expanded: true, store: fullStore, to: output.appendingPathComponent("3-notch-tray.png"))
+        try write(notched, expanded: true, store: fullStore, error: "Shot list v3.docx no longer exists.",
+                  to: output.appendingPathComponent("4-notch-error.png"))
+        try writeTiles(store: fullStore, to: output.appendingPathComponent("5-tiles.png"))
+    }
+
+    /// The renderer can't draw ScrollView contents, so tiles get their own image.
+    private static func writeTiles(store: TrayStore, to url: URL) throws {
+        let actions = IslandActions(
+            addToTray: { _ in }, copyIntoFolder: { _, _ in }, pinFolder: {}, openSettings: {},
+            dropTargetChanged: { _ in }, showError: { _ in }
+        )
+        let view = HStack(spacing: 8) {
+            ForEach(store.items) { item in
+                TrayTile(url: item.url, kind: .file, onRemove: {}, actions: actions, store: store)
+            }
+        }
+        .padding(IslandStyle.contentPadding)
+        .background(Color.black)
+        .environment(\.colorScheme, .dark)
+        try save(view, to: url)
+    }
+
+    private static func scratchDefaults() throws -> UserDefaults {
+        guard let defaults = UserDefaults(suiteName: "continent-preview-\(UUID().uuidString)") else {
+            throw CocoaError(.featureUnsupported)
+        }
+        return defaults
+    }
+
+    private static func write(
+        _ layout: IslandLayout,
+        expanded: Bool,
+        store: TrayStore,
+        error: String? = nil,
+        to url: URL
+    ) throws {
+        let model = IslandModel(layout: layout)
+        model.isExpanded = expanded
+        model.errorMessage = error
+        let actions = IslandActions(
+            addToTray: { _ in }, copyIntoFolder: { _, _ in }, pinFolder: {}, openSettings: {},
+            dropTargetChanged: { _ in }, showError: { _ in }
+        )
+        // Grey backdrop standing in for a desktop, so the black island is visible.
+        let view = ZStack(alignment: .top) {
+            Color(red: 0.42, green: 0.45, blue: 0.52)
+            Color.black.frame(height: layout.topBarHeight)
+                .opacity(layout.hasNotch ? 0 : 0.25)
+            IslandRootView(model: model, store: store, actions: actions)
+        }
+        .frame(width: layout.windowFrame.width + 80, height: layout.windowFrame.height + 20)
+        .environment(\.colorScheme, .dark)
+
+        try save(view, to: url)
+    }
+
+    private static func save(_ view: some View, to url: URL) throws {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
+        let rep = NSBitmapImageRep(cgImage: image)
+        guard let png = rep.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try png.write(to: url)
+    }
+}
+#endif

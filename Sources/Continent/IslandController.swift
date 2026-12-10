@@ -1,0 +1,279 @@
+import AppKit
+import ContinentCore
+import SwiftUI
+
+@MainActor
+@Observable
+final class IslandModel {
+    let layout: IslandLayout
+    var isExpanded = false
+    var isDropTargeted = false
+    var errorMessage: String?
+
+    init(layout: IslandLayout) {
+        self.layout = layout
+    }
+}
+
+/// What the island's views can ask the app to do.
+struct IslandActions {
+    var addToTray: ([URL]) -> Void
+    var copyIntoFolder: ([URL], URL) -> Void
+    var pinFolder: () -> Void
+    var openSettings: () -> Void
+    var dropTargetChanged: (Bool) -> Void
+    var showError: (String) -> Void
+}
+
+/// Owns one display's island window and decides when it opens and closes.
+@MainActor
+final class IslandController {
+    enum PointerEvent {
+        case moved
+        case dragged(carryingFiles: Bool)
+        case pressed
+        case released
+    }
+
+    let screenFrame: CGRect
+    private let layout: IslandLayout
+    private let model: IslandModel
+    private let store: TrayStore
+    private let settings: AppSettings
+    private let panel: IslandPanel
+    private var pendingExpand: DispatchWorkItem?
+    private var pendingCollapse: DispatchWorkItem?
+    /// A press that began inside the open island (dragging a file out, opening a menu).
+    private var pressStartedInside = false
+    /// Opened from the menu bar: stay open until the pointer visits, or a click lands outside.
+    private var heldOpen = false
+
+    private var hotZone: CGRect { layout.collapsedRect.insetBy(dx: -6, dy: -6) }
+    private var openZone: CGRect { layout.expandedRect.insetBy(dx: -12, dy: -12) }
+
+    init(
+        layout: IslandLayout,
+        screenFrame: CGRect,
+        store: TrayStore,
+        settings: AppSettings,
+        openSettings: @escaping () -> Void
+    ) {
+        self.layout = layout
+        self.screenFrame = screenFrame
+        self.store = store
+        self.settings = settings
+        self.model = IslandModel(layout: layout)
+        self.panel = IslandPanel(frame: layout.windowFrame)
+
+        let actions = IslandActions(
+            addToTray: { [weak self] urls in self?.addToTray(urls) },
+            copyIntoFolder: { [weak self] urls, folder in self?.copy(urls, into: folder) },
+            pinFolder: { [weak self] in self?.pinFolder() },
+            openSettings: { [weak self] in
+                self?.collapse()
+                openSettings()
+            },
+            dropTargetChanged: { [weak self] targeted in self?.dropTargetChanged(targeted) },
+            showError: { [weak self] message in self?.model.errorMessage = message }
+        )
+        let host = NSHostingView(rootView: IslandRootView(model: model, store: store, actions: actions))
+        // Keep SwiftUI from resizing the window; the island animates inside a fixed window.
+        host.sizingOptions = []
+        panel.contentView = host
+        panel.setFrame(layout.windowFrame, display: true)
+        panel.orderFrontRegardless()
+    }
+
+    func close() {
+        cancelPending()
+        panel.orderOut(nil)
+        panel.close()
+    }
+
+    func handle(_ event: PointerEvent, at point: CGPoint) {
+        switch event {
+        case .pressed:
+            if model.isExpanded {
+                pressStartedInside = openZone.contains(point)
+                if !pressStartedInside { collapse() }
+            } else if hotZone.contains(point) {
+                expand()
+            }
+            return
+        case .released, .moved:
+            // Mouse-moved only fires with the button up, so any press has ended.
+            pressStartedInside = false
+        case .dragged:
+            break
+        }
+
+        if model.isExpanded {
+            if openZone.contains(point) {
+                heldOpen = false
+                cancelCollapse()
+            } else if !pressStartedInside && !heldOpen && !model.isDropTargeted {
+                scheduleCollapse()
+            }
+            return
+        }
+
+        guard hotZone.contains(point) else {
+            cancelExpand()
+            return
+        }
+        switch event {
+        case .dragged(let carryingFiles) where carryingFiles:
+            expand()
+        case .moved:
+            scheduleExpand()
+        default:
+            break
+        }
+    }
+
+    func expand(heldOpen: Bool = false) {
+        cancelPending()
+        self.heldOpen = heldOpen
+        guard !model.isExpanded else { return }
+        let dropped = store.pruneMissing()
+        if !dropped.isEmpty {
+            model.errorMessage = "Removed from the tray because they were moved or deleted: "
+                + dropped.joined(separator: ", ")
+        }
+        withAnimation(IslandStyle.spring) { model.isExpanded = true }
+    }
+
+    func collapse() {
+        cancelPending()
+        heldOpen = false
+        pressStartedInside = false
+        guard model.isExpanded else { return }
+        withAnimation(IslandStyle.spring) { model.isExpanded = false }
+    }
+
+    // MARK: Timing
+
+    private func scheduleExpand() {
+        guard pendingExpand == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingExpand = nil
+            if self.hotZone.contains(NSEvent.mouseLocation) { self.expand() }
+        }
+        pendingExpand = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + settings.hoverDelay, execute: work)
+    }
+
+    private func scheduleCollapse() {
+        guard pendingCollapse == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingCollapse = nil
+            if !self.openZone.contains(NSEvent.mouseLocation) { self.collapse() }
+        }
+        pendingCollapse = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + IslandStyle.collapseDelay, execute: work)
+    }
+
+    private func cancelExpand() {
+        pendingExpand?.cancel()
+        pendingExpand = nil
+    }
+
+    private func cancelCollapse() {
+        pendingCollapse?.cancel()
+        pendingCollapse = nil
+    }
+
+    private func cancelPending() {
+        cancelExpand()
+        cancelCollapse()
+    }
+
+    // MARK: Actions
+
+    private func dropTargetChanged(_ targeted: Bool) {
+        model.isDropTargeted = targeted
+        if targeted { expand() }
+    }
+
+    private func addToTray(_ urls: [URL]) {
+        let errors = store.add(urls)
+        if !errors.isEmpty {
+            model.errorMessage = errors.compactMap(\.errorDescription).joined(separator: " ")
+        }
+    }
+
+    private func copy(_ urls: [URL], into folder: URL) {
+        Task { @MainActor [weak self] in
+            let result = await Task.detached { FileTransfer.copy(urls, into: folder) }.value
+            guard let self, !result.failures.isEmpty else { return }
+            self.model.errorMessage = result.failures.map(\.message).joined(separator: " ")
+        }
+    }
+
+    private func pinFolder() {
+        collapse()
+        if let message = FolderPicker.pickAndPin(into: store) {
+            model.errorMessage = message
+            expand(heldOpen: true)
+        }
+    }
+}
+
+/// Borderless, non-activating window that sits above the menu bar on every Space.
+final class IslandPanel: NSPanel {
+    init(frame: CGRect) {
+        super.init(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isFloatingPanel = true
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        // Clear and non-opaque: clicks on fully transparent pixels fall through to the
+        // windows below. Don't set ignoresMouseEvents, or that behavior is lost.
+        backgroundColor = .clear
+        isOpaque = false
+        hasShadow = false
+        isMovable = false
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        becomesKeyOnlyIfNeeded = true
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    // AppKit normally pushes windows below the menu bar. The island has to sit in it.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+}
+
+@MainActor
+enum FolderPicker {
+    /// Shows a folder picker and pins the choices. Returns an error message, or nil.
+    static func pickAndPin(into store: TrayStore) -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Pin"
+        panel.message = "Pinned folders stay in the tray. Files dropped on them are copied in."
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return nil }
+
+        var messages: [String] = []
+        for url in panel.urls {
+            do {
+                try store.pin(url)
+            } catch {
+                messages.append(error.localizedDescription)
+            }
+        }
+        return messages.isEmpty ? nil : messages.joined(separator: " ")
+    }
+}
