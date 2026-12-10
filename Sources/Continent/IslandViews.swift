@@ -182,6 +182,8 @@ struct TrayTile: View {
     let store: TrayStore
     @State private var hovering = false
     @State private var dropTargeted = false
+    /// True from the first drag movement until SwiftUI ends or cancels the gesture.
+    @GestureState private var dragStarted = false
 
     private var isDirectory: Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
@@ -240,7 +242,19 @@ struct TrayTile: View {
         .contentShape(RoundedRectangle(cornerRadius: IslandStyle.tileRadius))
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
-        .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+        // Not `onDrag`: that hands receivers a temporary copy. See FileDragOut.
+        .gesture(
+            DragGesture(minimumDistance: 4)
+                .updating($dragStarted) { _, started, _ in
+                    guard !started else { return }
+                    started = true
+                    do {
+                        try FileDragOut.begin(url)
+                    } catch {
+                        actions.showError(error.localizedDescription)
+                    }
+                }
+        )
         .contextMenu {
             Button("Open") { NSWorkspace.shared.open(url) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
