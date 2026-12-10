@@ -47,6 +47,10 @@ final class IslandController {
     private var pressStartedInside = false
     /// Opened from the menu bar: stay open until the pointer visits, or a click lands outside.
     private var heldOpen = false
+    /// Menus of Continent's that are open (a tile's context menu). The first pointer move
+    /// resets `pressStartedInside`, so this is what keeps the island under an open menu.
+    private var openMenus = 0
+    private var menuObservers: [NSObjectProtocol] = []
 
     private var hotZone: CGRect { layout.collapsedRect.insetBy(dx: -6, dy: -6) }
     private var openZone: CGRect { layout.expandedRect.insetBy(dx: -12, dy: -12) }
@@ -82,9 +86,21 @@ final class IslandController {
         panel.contentView = host
         panel.setFrame(layout.windowFrame, display: true)
         panel.orderFrontRegardless()
+
+        let center = NotificationCenter.default
+        menuObservers = [
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.menuTrackingChanged(began: true) }
+            },
+            center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.menuTrackingChanged(began: false) }
+            },
+        ]
     }
 
     func close() {
+        menuObservers.forEach(NotificationCenter.default.removeObserver)
+        menuObservers = []
         cancelPending()
         panel.orderOut(nil)
         panel.close()
@@ -111,7 +127,7 @@ final class IslandController {
             if openZone.contains(point) {
                 heldOpen = false
                 cancelCollapse()
-            } else if !pressStartedInside && !heldOpen && !model.isDropTargeted {
+            } else if !pressStartedInside && !heldOpen && !model.isDropTargeted && openMenus == 0 {
                 scheduleCollapse()
             }
             return
@@ -188,6 +204,15 @@ final class IslandController {
     private func cancelPending() {
         cancelExpand()
         cancelCollapse()
+    }
+
+    private func menuTrackingChanged(began: Bool) {
+        openMenus = max(0, openMenus + (began ? 1 : -1))
+        if openMenus > 0 {
+            cancelCollapse()
+        } else if model.isExpanded && !heldOpen && !openZone.contains(NSEvent.mouseLocation) {
+            scheduleCollapse()
+        }
     }
 
     // MARK: Actions
