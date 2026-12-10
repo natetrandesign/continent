@@ -32,7 +32,7 @@ Open the island and switch from **Tray** to **Shelf**, or press **Control-Option
 - **Clipboard:** the last 20 pieces of copied text. Click one to copy it again. Kept in memory only, and copies from password managers (anything marked concealed or transient) are skipped. Only watches the clipboard while the widget is on the shelf.
 - **Calendar:** your next events and due reminders for today and tomorrow, from the Calendar and Reminders apps. Asks for access the first time you press Allow.
 - **Weather:** current conditions and today's high and low from Open-Meteo for a city you choose in Settings. Continent never reads your location; only the city's coordinates are sent. Refreshes every 15 minutes to 3 hours.
-- **System:** CPU (with a small graph), memory, free disk space, and network speed.
+- **System:** CPU (with a small graph), memory used as Activity Monitor counts it (app, wired and compressed memory; hover for the split), free disk space, and network speed.
 - **Focus timer:** 25 minutes of focus, then a 5-minute break, with a chime at the end.
 - **Stay awake:** keeps the display from sleeping for 1 hour, 3 hours, or until you turn it off.
 

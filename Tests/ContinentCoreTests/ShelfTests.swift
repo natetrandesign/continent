@@ -78,6 +78,23 @@ struct SystemStatsMathTests {
         #expect(SystemStatsMath.formatRate(1_260_000) == "1.3 MB/s")
     }
 
+    @Test func memoryMatchesActivityMonitor() {
+        // A real reading from a 24 GB Mac (16 KB pages). Activity Monitor showed
+        // Memory Used 20.54 GB and Cached Files 3.41 GB at the same moment.
+        let gib: UInt64 = 1 << 30
+        let page: UInt64 = 16_384
+        func pages(_ gigabytes: Double) -> UInt64 { UInt64(gigabytes * Double(gib) / Double(page)) }
+        let usage = MemoryUsage(
+            pages: MemoryPages(free: pages(0.15), fileBacked: pages(3.34), purgeable: pages(0.06),
+                               anonymous: pages(6.36), wired: pages(4.32), compressed: pages(8.94)),
+            pageSize: page, total: 24 * gib
+        )
+        let used = Double(usage.used) / Double(gib)
+        #expect(abs(used - 20.54) < 0.15)
+        #expect(abs(Double(usage.cachedFiles) / Double(gib) - 3.41) < 0.02)
+        #expect(abs(Double(usage.app) / Double(gib) - 6.30) < 0.02)
+    }
+
     @Test func historyKeepsTheLatest() {
         var history = SampleHistory(capacity: 3)
         [1, 2, 3, 4].forEach { history.append(Double($0)) }

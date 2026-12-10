@@ -292,7 +292,12 @@ struct StatsCard: View {
                     Sparkline(values: monitor.cpuHistory.values, maxValue: 1)
                         .frame(width: 56, height: 14)
                 }
-                stat("Memory", "\(Self.memory(reading.memoryUsed)) of \(Self.memory(reading.memoryTotal))")
+                if let memory = reading.memory {
+                    stat("Memory", "\(Self.memory(memory.used)) of \(Self.memory(memory.total))")
+                        .help("Memory used, as in Activity Monitor. App \(Self.memory(memory.app)), wired \(Self.memory(memory.wired)), compressed \(Self.memory(memory.compressed)). Cached files (\(Self.memory(memory.cachedFiles))) don't count.")
+                } else {
+                    stat("Memory", "–")
+                }
                 stat("Disk free", Self.storage(reading.diskFree))
                 stat("Down", SystemStatsMath.formatRate(reading.download))
                 stat("Up", SystemStatsMath.formatRate(reading.upload))

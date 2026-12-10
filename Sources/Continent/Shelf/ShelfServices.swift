@@ -85,8 +85,7 @@ final class ClipboardWatcher {
 final class SystemStatsMonitor {
     struct Reading: Equatable {
         var cpu: Double = 0
-        var memoryUsed: UInt64 = 0
-        var memoryTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
+        var memory: MemoryUsage?
         var diskFree: Int64 = 0
         var diskTotal: Int64 = 0
         var download: Double = 0
@@ -121,7 +120,7 @@ final class SystemStatsMonitor {
             }
             lastTicks = ticks
 
-            reading.memoryUsed = try Self.memoryUsed()
+            reading.memory = try Self.memoryUsage()
 
             let volume = try URL(fileURLWithPath: "/").resourceValues(forKeys: [
                 .volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey,
@@ -169,8 +168,8 @@ final class SystemStatsMonitor {
         }
     }
 
-    /// Active, wired and compressed memory: roughly what Activity Monitor calls "Memory Used".
-    private static func memoryUsed() throws -> UInt64 {
+    /// Memory split the way Activity Monitor's Memory tab shows it.
+    private static func memoryUsage() throws -> MemoryUsage {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
         let result = withUnsafeMutablePointer(to: &stats) {
@@ -181,8 +180,15 @@ final class SystemStatsMonitor {
         guard result == KERN_SUCCESS else {
             throw StatsError(errorDescription: "Couldn't read memory use (kernel error \(result)).")
         }
-        let pages = UInt64(stats.active_count) + UInt64(stats.wire_count) + UInt64(stats.compressor_page_count)
-        return pages * UInt64(vm_kernel_page_size)
+        let pages = MemoryPages(
+            free: UInt64(stats.free_count),
+            fileBacked: UInt64(stats.external_page_count),
+            purgeable: UInt64(stats.purgeable_count),
+            anonymous: UInt64(stats.internal_page_count),
+            wired: UInt64(stats.wire_count),
+            compressed: UInt64(stats.compressor_page_count)
+        )
+        return MemoryUsage(pages: pages, pageSize: UInt64(vm_kernel_page_size), total: ProcessInfo.processInfo.physicalMemory)
     }
 
     /// Bytes received and sent on all network interfaces except loopback, since boot.

@@ -183,17 +183,29 @@ struct SettingsView: View {
             }
 
             Section {
-                if let place = settings.weatherPlace {
-                    LabeledContent("City") {
+                LabeledContent("Showing") {
+                    if let place = settings.weatherPlace {
                         Text(place.detail.isEmpty ? place.name : "\(place.name), \(place.detail)")
+                    } else {
+                        Text("No city yet").foregroundStyle(.secondary)
                     }
                 }
-                HStack {
-                    TextField("City", text: $citySearch, prompt: Text("Search for a city"))
-                        .labelsHidden()
-                        .onSubmit(searchPlaces)
-                    Button("Search", action: searchPlaces)
-                        .disabled(citySearch.trimmingCharacters(in: .whitespaces).isEmpty || searching)
+                LabeledContent("Find a city") {
+                    HStack(spacing: 8) {
+                        // Bordered, so it reads as a field: a grouped Form draws a plain
+                        // TextField as bare placeholder text.
+                        TextField("City name", text: $citySearch, prompt: Text("San Jose"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .multilineTextAlignment(.leading)
+                            .frame(width: 170)
+                            .onSubmit(searchPlaces)
+                        Button("Search", action: searchPlaces)
+                            .disabled(citySearch.trimmingCharacters(in: .whitespaces).isEmpty || searching)
+                    }
+                }
+                if searching {
+                    ProgressView().controlSize(.small)
                 }
                 ForEach(Array(placeResults.enumerated()), id: \.offset) { _, place in
                     Button {
@@ -271,7 +283,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 620)
+        .frame(width: 480)
+        .frame(minHeight: 620, maxHeight: .infinity)
         // Approval happens in System Settings; pick it up when the user comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshLoginItem()

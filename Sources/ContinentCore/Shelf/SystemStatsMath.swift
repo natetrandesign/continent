@@ -18,6 +18,53 @@ public struct CPUTicks: Equatable, Sendable {
     var total: UInt64 { busy + idle }
 }
 
+/// Page counts from the kernel's VM statistics (`host_statistics64`, `HOST_VM_INFO64`).
+public struct MemoryPages: Equatable, Sendable {
+    public var free: UInt64
+    /// File-backed pages: cached files that can be dropped and read back.
+    public var fileBacked: UInt64
+    public var purgeable: UInt64
+    /// Anonymous pages: memory apps allocated.
+    public var anonymous: UInt64
+    public var wired: UInt64
+    /// Pages holding compressed memory.
+    public var compressed: UInt64
+
+    public init(free: UInt64, fileBacked: UInt64, purgeable: UInt64, anonymous: UInt64, wired: UInt64, compressed: UInt64) {
+        self.free = free
+        self.fileBacked = fileBacked
+        self.purgeable = purgeable
+        self.anonymous = anonymous
+        self.wired = wired
+        self.compressed = compressed
+    }
+}
+
+/// Memory in bytes, split the way Activity Monitor's Memory tab splits it.
+public struct MemoryUsage: Equatable, Sendable {
+    public var total: UInt64
+    /// "Memory Used": everything except free memory and cached files.
+    public var used: UInt64
+    public var app: UInt64
+    public var wired: UInt64
+    public var compressed: UInt64
+    public var cachedFiles: UInt64
+
+    /// Activity Monitor's Memory Used is physical memory minus free pages minus cached files
+    /// (file-backed plus purgeable pages). Checked against Activity Monitor on macOS 27: within
+    /// 0.1 GB. Summing app, wired and compressed instead comes out about 1 GB low.
+    public init(pages: MemoryPages, pageSize: UInt64, total: UInt64) {
+        let cached = (pages.fileBacked + pages.purgeable) * pageSize
+        let free = pages.free * pageSize
+        self.total = total
+        self.cachedFiles = cached
+        self.used = total > cached + free ? total - cached - free : 0
+        self.app = pages.anonymous > pages.purgeable ? (pages.anonymous - pages.purgeable) * pageSize : 0
+        self.wired = pages.wired * pageSize
+        self.compressed = pages.compressed * pageSize
+    }
+}
+
 public enum SystemStatsMath {
     /// Share of time all cores were busy between two readings, 0...1.
     /// Returns nil when the readings don't line up (core count changed, counters went back).
