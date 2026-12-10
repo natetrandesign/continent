@@ -115,14 +115,35 @@ public final class TrayStore {
     /// Drops tray items and pinned folders whose files were deleted or moved.
     /// Returns the names that were dropped.
     @discardableResult
+    ///
+    /// Anything on an external disk that isn't connected stays: it comes back when the disk
+    /// is plugged in again. Only things missing from a connected disk are dropped.
     public func pruneMissing() -> [String] {
-        let missingItems = items.filter { !fileManager.fileExists(atPath: $0.url.path) }
-        let missingFolders = pinnedFolders.filter { !fileManager.fileExists(atPath: $0.path) }
+        let missingItems = items.filter { isGone($0.url) }
+        let missingFolders = pinnedFolders.filter { isGone($0) }
         guard !missingItems.isEmpty || !missingFolders.isEmpty else { return [] }
         items.removeAll { item in missingItems.contains(item) }
         pinnedFolders.removeAll { folder in missingFolders.contains(folder) }
         save()
         return missingItems.map(\.url.lastPathComponent) + missingFolders.map(\.lastPathComponent)
+    }
+
+    /// True when the file is unreachable only because its disk isn't connected.
+    public func isOnDisconnectedVolume(_ url: URL) -> Bool {
+        guard let root = Self.volumeRoot(of: url) else { return false }
+        return !fileManager.fileExists(atPath: root.path)
+    }
+
+    /// `/Volumes/<name>` for a path on another disk, nil for the startup disk.
+    static func volumeRoot(of url: URL) -> URL? {
+        let parts = url.standardizedFileURL.pathComponents
+        guard parts.count >= 3, parts[0] == "/", parts[1] == "Volumes" else { return nil }
+        return URL(fileURLWithPath: "/Volumes", isDirectory: true)
+            .appendingPathComponent(parts[2], isDirectory: true)
+    }
+
+    private func isGone(_ url: URL) -> Bool {
+        !fileManager.fileExists(atPath: url.path) && !isOnDisconnectedVolume(url)
     }
 
     private func save() {

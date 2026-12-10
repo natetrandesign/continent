@@ -48,7 +48,22 @@ final class SettingsWindowController {
 }
 
 enum LoginItem {
-    static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+    static var status: SMAppService.Status { SMAppService.mainApp.status }
+
+    /// Registered, whether or not macOS still wants the user to approve it.
+    static var isOn: Bool { status == .enabled || status == .requiresApproval }
+
+    /// What to tell the user about the current status, if anything.
+    static var note: String? {
+        switch status {
+        case .requiresApproval:
+            "macOS needs your approval before Continent can open at login. Turn Continent on in Login Items."
+        case .notFound:
+            "macOS can't find Continent as a login item. Move Continent to Applications, open it from there, and try again."
+        default:
+            nil
+        }
+    }
 
     static func setEnabled(_ enabled: Bool) throws {
         if enabled {
@@ -65,7 +80,8 @@ struct SettingsView: View {
     let onDisplaysChanged: () -> Void
     let onActivitiesChanged: () -> Void
 
-    @State private var openAtLogin = LoginItem.isEnabled
+    @State private var openAtLogin = LoginItem.isOn
+    @State private var loginNote = LoginItem.note
     @State private var loginError: String?
     @State private var pinError: String?
 
@@ -80,6 +96,16 @@ struct SettingsView: View {
                     Text(loginError)
                         .font(.callout)
                         .foregroundStyle(.red)
+                }
+                if let loginNote {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(loginNote)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        if LoginItem.status == .requiresApproval {
+                            Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                        }
+                    }
                 }
                 LabeledContent("Hover delay") {
                     HStack {
@@ -152,6 +178,10 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 480, height: 620)
+        // Approval happens in System Settings; pick it up when the user comes back.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshLoginItem()
+        }
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {
@@ -161,6 +191,11 @@ struct SettingsView: View {
         } catch {
             loginError = "Couldn't change the login item: \(error.localizedDescription)"
         }
-        openAtLogin = LoginItem.isEnabled
+        refreshLoginItem()
+    }
+
+    private func refreshLoginItem() {
+        openAtLogin = LoginItem.isOn
+        loginNote = LoginItem.note
     }
 }

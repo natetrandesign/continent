@@ -30,6 +30,7 @@ final class IslandManager {
         self.nowPlaying = nowPlaying
         self.openSettings = openSettings
         installMonitors()
+        FocusReturn.start()
     }
 
     func rebuild() {
@@ -54,11 +55,16 @@ final class IslandManager {
         controllers.forEach { $0.showError(message) }
     }
 
-    /// Opens the island on the display with the menu bar.
-    func showTrayOnPrimaryDisplay() {
-        guard let primary = NSScreen.screens.first else { return }
-        let target = controllers.first { $0.screenFrame == primary.frame } ?? controllers.first
-        target?.expand(heldOpen: true)
+    /// Opens the island on the display with the menu bar, or on any display that has one.
+    /// Returns false when no display has an island.
+    @discardableResult
+    func showTrayOnPrimaryDisplay() -> Bool {
+        let primary = NSScreen.screens.first
+        guard let target = controllers.first(where: { $0.screenFrame == primary?.frame }) ?? controllers.first else {
+            return false
+        }
+        target.expand(heldOpen: true)
+        return true
     }
 
     static func layout(for screen: NSScreen) -> IslandLayout {

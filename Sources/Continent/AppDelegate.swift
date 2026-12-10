@@ -83,6 +83,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showTray() {
+        guard !islands.showTrayOnPrimaryDisplay() else { return }
+        // Only happens when no display has a notch and notch-less islands are turned off.
+        let alert = NSAlert()
+        alert.messageText = "No island to show"
+        alert.informativeText = "None of your displays has a notch, and the island is turned off for displays without one. You can turn it on here or in Settings."
+        alert.addButton(withTitle: "Turn On")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            FocusReturn.giveBack()
+            return
+        }
+        settings.showOnDisplaysWithoutNotch = true
+        islands.rebuild()
         islands.showTrayOnPrimaryDisplay()
     }
 

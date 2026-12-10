@@ -188,6 +188,8 @@ final class IslandController {
         pressStartedInside = false
         guard model.isExpanded else { return }
         withAnimation(IslandStyle.spring) { model.isExpanded = false }
+        // Covers drags that reached the island and were then dropped elsewhere.
+        FocusReturn.giveBack()
     }
 
     // MARK: Timing
@@ -246,6 +248,8 @@ final class IslandController {
     }
 
     private func addToTray(_ urls: [URL]) {
+        // A file drag reaching the island can make Continent the active app.
+        FocusReturn.giveBack()
         let errors = store.add(urls)
         if !errors.isEmpty {
             model.errorMessage = errors.compactMap(\.errorDescription).joined(separator: " ")
@@ -253,6 +257,7 @@ final class IslandController {
     }
 
     private func copy(_ urls: [URL], into folder: URL) {
+        FocusReturn.giveBack()
         Task { @MainActor [weak self] in
             let result = await Task.detached { FileTransfer.copy(urls, into: folder) }.value
             guard let self, !result.failures.isEmpty else { return }
@@ -292,7 +297,10 @@ final class IslandPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
     }
 
-    override var canBecomeKey: Bool { true }
+    /// Never key. The island has no text input, and a key panel takes the user's keystrokes
+    /// even while their own app stays frontmost (a file drag reaching the island used to do
+    /// this). Buttons, menus and drops all work without it.
+    override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
     // AppKit normally pushes windows below the menu bar. The island has to sit in it.
@@ -312,6 +320,7 @@ enum FolderPicker {
         panel.prompt = "Pin"
         panel.message = "Pinned folders stay in the tray. Files dropped on them are copied in."
         NSApp.activate()
+        defer { FocusReturn.giveBack() }
         guard panel.runModal() == .OK else { return nil }
 
         var messages: [String] = []

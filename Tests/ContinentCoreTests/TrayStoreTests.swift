@@ -77,6 +77,27 @@ struct TrayStoreTests {
         #expect(store.items.map(\.url.lastPathComponent) == ["b.txt"])
     }
 
+    @Test func pruneKeepsThingsOnDisconnectedDisks() throws {
+        let offline = "/Volumes/Continent test disk \(UUID().uuidString)"
+        defaults.set(["\(offline)/Shoot/raw.cr3"], forKey: TrayStore.Keys.items)
+        defaults.set(["\(offline)/Clients"], forKey: TrayStore.Keys.pinnedFolders)
+        let store = TrayStore(defaults: defaults)
+        let gone = try makeFile("gone.txt")
+        store.add([gone])
+        try FileManager.default.removeItem(at: gone)
+
+        #expect(store.pruneMissing() == ["gone.txt"])
+        #expect(store.items.map(\.url.path) == ["\(offline)/Shoot/raw.cr3"])
+        #expect(store.pinnedFolders.map(\.path) == ["\(offline)/Clients"])
+        #expect(store.isOnDisconnectedVolume(URL(fileURLWithPath: "\(offline)/Clients")))
+    }
+
+    @Test func volumeRootOnlyForOtherDisks() {
+        #expect(TrayStore.volumeRoot(of: URL(fileURLWithPath: "/Users/me/a.txt")) == nil)
+        #expect(TrayStore.volumeRoot(of: URL(fileURLWithPath: "/Volumes/T7/x/y.mov"))?.path == "/Volumes/T7")
+        #expect(TrayStore.volumeRoot(of: URL(fileURLWithPath: "/Volumes")) == nil)
+    }
+
     @Test func removeAndClear() throws {
         let store = TrayStore(defaults: defaults)
         store.add([try makeFile("a.txt"), try makeFile("b.txt")])

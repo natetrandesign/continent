@@ -185,6 +185,9 @@ struct TrayTile: View {
     /// True from the first drag movement until SwiftUI ends or cancels the gesture.
     @GestureState private var dragStarted = false
 
+    /// On a disk that isn't plugged in. Kept in the tray, shown dimmed.
+    private var isOffline: Bool { store.isOnDisconnectedVolume(url) }
+
     private var isDirectory: Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
@@ -239,6 +242,7 @@ struct TrayTile: View {
                 .padding(4)
             }
         }
+        .opacity(isOffline ? 0.45 : 1)
         .contentShape(RoundedRectangle(cornerRadius: IslandStyle.tileRadius))
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
@@ -266,7 +270,7 @@ struct TrayTile: View {
             Divider()
             Button(kind == .pinnedFolder ? "Unpin folder" : "Remove from tray", action: onRemove)
         }
-        .help(url.path)
+        .help(isOffline ? "\(url.path)\nIts disk isn't connected." : url.path)
 
         if kind == .pinnedFolder {
             tile.dropDestination(for: URL.self) { urls, _ in
