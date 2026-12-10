@@ -58,4 +58,23 @@ struct FileTransferTests {
         #expect(result.copied.map(\.lastPathComponent) == ["good.txt"])
         #expect(result.failures.map(\.source) == [missing])
     }
+
+    @Test func moveInNeverOverwrites() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("continent-move-\(UUID().uuidString)")
+        let incoming = root.appendingPathComponent("incoming")
+        let downloads = root.appendingPathComponent("Downloads")
+        try fm.createDirectory(at: incoming, withIntermediateDirectories: true)
+        try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: downloads.appendingPathComponent("IMG_1.heic"))
+        let promised = incoming.appendingPathComponent("IMG_1.heic")
+        try Data("new".utf8).write(to: promised)
+
+        let moved = try FileTransfer.moveIn(promised, to: downloads)
+
+        #expect(moved.lastPathComponent == "IMG_1 2.heic")
+        #expect(try String(contentsOf: downloads.appendingPathComponent("IMG_1.heic"), encoding: .utf8) == "old")
+        #expect(try String(contentsOf: moved, encoding: .utf8) == "new")
+        #expect(!fm.fileExists(atPath: promised.path))
+    }
 }

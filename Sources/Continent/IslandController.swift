@@ -11,7 +11,11 @@ final class IslandModel {
     let nowPlaying: NowPlayingStore
     var isExpanded = false
     var isDropTargeted = false
+    /// The pinned folder a file drag is over, if any.
+    var dropTargetFolder: URL?
     var errorMessage: String?
+    /// Pinned folder tiles in SwiftUI global coordinates, for drops SwiftUI doesn't route.
+    var pinnedTileFrames: [URL: CGRect] = [:]
 
     init(layout: IslandLayout, activities: ActivityCenter, nowPlaying: NowPlayingStore) {
         self.layout = layout
@@ -22,11 +26,8 @@ final class IslandModel {
 
 /// What the island's views can ask the app to do.
 struct IslandActions {
-    var addToTray: ([URL]) -> Void
-    var copyIntoFolder: ([URL], URL) -> Void
     var pinFolder: () -> Void
     var openSettings: () -> Void
-    var dropTargetChanged: (Bool) -> Void
     var showError: (String) -> Void
     var media: (MediaController.Command, MediaSource) -> Void
 }
@@ -59,6 +60,9 @@ final class IslandController {
     private var menuObservers: [NSObjectProtocol] = []
 
     /// The closed island as drawn right now (it grows for activities), plus a margin.
+    /// Where files dragged in from Photos, Mail and similar apps are saved.
+    private let receivedFilesFolder: URL
+
     private var hotZone: CGRect {
         IslandMetrics.collapsedRect(for: layout, presentation: CollapsedPresentation(model.activities.current))
             .insetBy(dx: -6, dy: -6)
@@ -72,8 +76,11 @@ final class IslandController {
         settings: AppSettings,
         activities: ActivityCenter,
         nowPlaying: NowPlayingStore,
+        receivedFilesFolder: URL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Downloads", isDirectory: true),
         openSettings: @escaping () -> Void
     ) {
+        self.receivedFilesFolder = receivedFilesFolder
         self.layout = layout
         self.screenFrame = screenFrame
         self.store = store
@@ -82,14 +89,11 @@ final class IslandController {
         self.panel = IslandPanel(frame: layout.windowFrame)
 
         let actions = IslandActions(
-            addToTray: { [weak self] urls in self?.addToTray(urls) },
-            copyIntoFolder: { [weak self] urls, folder in self?.copy(urls, into: folder) },
             pinFolder: { [weak self] in self?.pinFolder() },
             openSettings: { [weak self] in
                 self?.collapse()
                 openSettings()
             },
-            dropTargetChanged: { [weak self] targeted in self?.dropTargetChanged(targeted) },
             showError: { [weak self] message in self?.model.errorMessage = message },
             media: { [weak self] command, source in
                 do {
@@ -99,7 +103,8 @@ final class IslandController {
                 }
             }
         )
-        let host = NSHostingView(rootView: IslandRootView(model: model, store: store, actions: actions))
+        let host = IslandHostingView(rootView: IslandRootView(model: model, store: store, actions: actions))
+        host.acceptDrops(target: self)
         // Keep SwiftUI from resizing the window; the island animates inside a fixed window.
         host.sizingOptions = []
         panel.contentView = host
@@ -242,17 +247,23 @@ final class IslandController {
 
     // MARK: Actions
 
-    private func dropTargetChanged(_ targeted: Bool) {
-        model.isDropTargeted = targeted
-        if targeted { expand() }
-    }
-
     private func addToTray(_ urls: [URL]) {
         // A file drag reaching the island can make Continent the active app.
         FocusReturn.giveBack()
         let errors = store.add(urls)
         if !errors.isEmpty {
             model.errorMessage = errors.compactMap(\.errorDescription).joined(separator: " ")
+        }
+    }
+
+    private func receive(_ receivers: [NSFilePromiseReceiver], into folder: URL, addToTray: Bool) {
+        FocusReturn.giveBack()
+        PromiseDrop.receive(receivers, into: folder) { [weak self] files, failures in
+            guard let self else { return }
+            if addToTray { self.addToTray(files) }
+            if !failures.isEmpty {
+                self.model.errorMessage = failures.joined(separator: " ")
+            }
         }
     }
 
@@ -271,6 +282,49 @@ final class IslandController {
             model.errorMessage = message
             expand(heldOpen: true)
         }
+    }
+}
+
+extension IslandController: IslandDropTarget {
+    private func pinnedFolder(at point: CGPoint) -> URL? {
+        model.pinnedTileFrames.first { $0.value.contains(point) }?.key
+    }
+
+    func dragMoved(at point: CGPoint) -> Bool {
+        let mouse = NSEvent.mouseLocation
+        // Closed: only the notch itself takes the drag. Open: the whole island does.
+        let over = model.isExpanded ? openZone.contains(mouse) : hotZone.contains(mouse)
+        if over != model.isDropTargeted {
+            model.isDropTargeted = over
+            if over { expand() }
+        }
+        let folder = over && model.isExpanded ? pinnedFolder(at: point) : nil
+        if folder != model.dropTargetFolder { model.dropTargetFolder = folder }
+        return over
+    }
+
+    func dragEnded() {
+        if model.isDropTargeted { model.isDropTargeted = false }
+        if model.dropTargetFolder != nil { model.dropTargetFolder = nil }
+    }
+
+    func dropFiles(_ urls: [URL], at point: CGPoint) -> Bool {
+        if let folder = pinnedFolder(at: point) {
+            copy(urls, into: folder)
+        } else {
+            addToTray(urls)
+        }
+        return true
+    }
+
+    func dropPromises(_ receivers: [NSFilePromiseReceiver], at point: CGPoint) -> Bool {
+        // On a pinned folder: save there. Anywhere else on the island: Downloads, then the tray.
+        if let folder = pinnedFolder(at: point) {
+            receive(receivers, into: folder, addToTray: false)
+        } else {
+            receive(receivers, into: receivedFilesFolder, addToTray: true)
+        }
+        return true
     }
 }
 

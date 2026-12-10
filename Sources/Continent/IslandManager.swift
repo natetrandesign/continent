@@ -104,8 +104,9 @@ final class IslandManager {
             pointerEvent = .moved
         case .leftMouseDragged:
             let pasteboard = NSPasteboard(name: .drag)
+            // Real files (Finder) or promised ones (Photos, Mail).
             let carriesFiles = pasteboard.changeCount != dragChangeCountAtPress
-                && (pasteboard.types?.contains(.fileURL) ?? false)
+                && PromiseDrop.carriesFiles(pasteboard.types)
             pointerEvent = .dragged(carryingFiles: carriesFiles)
         case .leftMouseDown, .rightMouseDown:
             dragChangeCountAtPress = NSPasteboard(name: .drag).changeCount

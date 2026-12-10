@@ -48,7 +48,8 @@ struct IslandRootView: View {
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
         .overlay {
-            if model.isDropTargeted {
+            // Over a pinned folder, that tile lights up instead.
+            if model.isDropTargeted && model.dropTargetFolder == nil {
                 shape.stroke(IslandStyle.dropHighlight, lineWidth: 1.5)
             }
         }
@@ -57,12 +58,6 @@ struct IslandRootView: View {
         .shadow(color: .black.opacity(isRaised ? 0.22 : 0), radius: 14, y: 8)
         .animation(IslandStyle.spring, value: presentation)
         .animation(IslandStyle.spring, value: model.activities.current?.kind)
-        .dropDestination(for: URL.self) { urls, _ in
-            actions.addToTray(urls)
-            return true
-        } isTargeted: { targeted in
-            actions.dropTargetChanged(targeted)
-        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
@@ -134,8 +129,14 @@ struct TrayPanelView: View {
                         kind: .pinnedFolder,
                         onRemove: { store.unpin(folder) },
                         actions: actions,
-                        store: store
+                        store: store,
+                        isDropTarget: model.dropTargetFolder == folder
                     )
+                    // Drops are routed in AppKit (IslandHostingView), so it needs the tile frames.
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        model.pinnedTileFrames[folder] = frame
+                    }
+                    .onDisappear { model.pinnedTileFrames[folder] = nil }
                 }
                 if !store.pinnedFolders.isEmpty && !store.items.isEmpty {
                     Rectangle()
@@ -180,8 +181,9 @@ struct TrayTile: View {
     let onRemove: () -> Void
     let actions: IslandActions
     let store: TrayStore
+    /// A file drag is over this pinned folder.
+    var isDropTarget = false
     @State private var hovering = false
-    @State private var dropTargeted = false
     /// True from the first drag movement until SwiftUI ends or cancels the gesture.
     @GestureState private var dragStarted = false
 
@@ -222,11 +224,11 @@ struct TrayTile: View {
         .frame(width: IslandStyle.tileSize.width, height: IslandStyle.tileSize.height, alignment: .top)
         .background(
             RoundedRectangle(cornerRadius: IslandStyle.tileRadius)
-                .fill(hovering || dropTargeted ? IslandStyle.surfaceHover : IslandStyle.surface)
+                .fill(hovering || isDropTarget ? IslandStyle.surfaceHover : IslandStyle.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: IslandStyle.tileRadius)
-                .strokeBorder(dropTargeted ? IslandStyle.dropHighlight : IslandStyle.border, lineWidth: 1)
+                .strokeBorder(isDropTarget ? IslandStyle.dropHighlight : IslandStyle.border, lineWidth: 1)
         )
         .overlay(alignment: .topTrailing) {
             if hovering {
@@ -272,14 +274,7 @@ struct TrayTile: View {
         }
         .help(isOffline ? "\(url.path)\nIts disk isn't connected." : url.path)
 
-        if kind == .pinnedFolder {
-            tile.dropDestination(for: URL.self) { urls, _ in
-                actions.copyIntoFolder(urls, url)
-                return true
-            } isTargeted: { dropTargeted = $0 }
-        } else {
-            tile
-        }
+        tile
     }
 }
 

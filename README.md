@@ -7,7 +7,8 @@ Full feature list and phases: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Phase 1: the island and file tray
 
 - The island opens when you rest the pointer on the notch, click it, or drag files to it. It closes when the pointer leaves or you click elsewhere.
-- **File tray:** drop files on the island to hold them, and drag them back out into any app. The tray keeps a reference to each file and never copies it, and the tray is kept across relaunches.
+- **File tray:** drop files on the island to hold them, and drag them back out into any app. The tray keeps a reference to each file and never copies it, and the tray is kept across relaunches. Files on an external disk that's unplugged stay in the tray, dimmed.
+- **Photos, Mail and other apps that drag "promised" files:** the file is saved to ~/Downloads and added to the tray, or saved straight into a pinned folder if you drop it on one. Name clashes get numbered names, never overwrites.
 - **Pinned folders:** pin a folder to keep it in the tray. Files dropped on a pinned folder are copied into it, and name clashes get numbered names, never overwrites.
 - One island per display. Displays without a notch can be turned off in settings.
 - Menu bar icon with Show tray, Settings, Clear tray, and Quit.

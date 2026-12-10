@@ -33,6 +33,17 @@ public enum FileTransfer {
         }
     }
 
+    /// Moves a file into `folder` under a name that doesn't clash with anything there.
+    /// Used for files another app wrote for us (Photos, Mail), so nothing is overwritten.
+    @discardableResult
+    public static func moveIn(_ file: URL, to folder: URL, fileManager: FileManager = .default) throws -> URL {
+        let destination = uniqueDestination(for: file.lastPathComponent, in: folder) {
+            fileManager.fileExists(atPath: $0)
+        }
+        try fileManager.moveItem(at: file, to: destination)
+        return destination
+    }
+
     /// Copies each source into `folder`. Keeps going past failures and reports every one.
     public static func copy(_ sources: [URL], into folder: URL) -> TransferResult {
         let fileManager = FileManager.default

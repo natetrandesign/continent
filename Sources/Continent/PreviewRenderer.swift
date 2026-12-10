@@ -88,8 +88,8 @@ enum PreviewRenderer {
     }
 
     private static let previewActions = IslandActions(
-        addToTray: { _ in }, copyIntoFolder: { _, _ in }, pinFolder: {}, openSettings: {},
-        dropTargetChanged: { _ in }, showError: { _ in }, media: { _, _ in }
+        pinFolder: {}, openSettings: {},
+        showError: { _ in }, media: { _, _ in }
     )
 
     /// A warm gradient standing in for album art.
