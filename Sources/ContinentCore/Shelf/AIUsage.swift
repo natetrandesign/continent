@@ -43,6 +43,24 @@ public struct UsageWindow: Equatable, Sendable {
     }
 }
 
+/// Color bands for how much of a window is left.
+public enum UsageLevel: Equatable, Sendable {
+    /// 50% or more left.
+    case plenty
+    /// Under 50% left.
+    case getting
+    /// Under 20% left: also shown in the notch.
+    case low
+
+    public static let lowThreshold: Double = 20
+
+    public init(leftPercent: Double) {
+        if leftPercent < Self.lowThreshold { self = .low }
+        else if leftPercent < 50 { self = .getting }
+        else { self = .plenty }
+    }
+}
+
 public struct ProviderUsage: Equatable, Sendable {
     public var provider: AIProvider
     /// "Pro", "Max", "Plus".
@@ -224,5 +242,14 @@ public enum ChatGPTUsageAPI {
             provider: .chatGPT, plan: plan(json["plan_type"] as? String), windows: windows,
             resetCredits: credits, fetchedAt: fetchedAt
         )
+    }
+}
+
+extension ProviderUsage {
+    /// The window with the least left, if it's under the low threshold.
+    public var lowWindow: UsageWindow? {
+        windows
+            .filter { UsageLevel(leftPercent: $0.leftPercent) == .low }
+            .min { $0.leftPercent < $1.leftPercent }
     }
 }

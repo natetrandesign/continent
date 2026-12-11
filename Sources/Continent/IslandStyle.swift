@@ -16,11 +16,23 @@ enum IslandStyle {
     // Layout. Nested corners: inner radius = outer radius - padding.
     static let contentPadding: CGFloat = 18
     static let tileRadius: CGFloat = expandedBottomRadius - contentPadding
-    /// Distance from the window frame to content: the island body starts after the top
-    /// flare, then the content padding.
-    static let sideInset: CGFloat = expandedTopRadius + contentPadding
     static let tileSize = CGSize(width: 84, height: 96)
     static let shelfCardHeight: CGFloat = 146
+
+    // The open island's grid: 640 points of content, 12 columns of 46 with 8-point gutters.
+    // The rail spans 3 columns, the section spans the other 9.
+    /// From the island window's edge to content: the 14-point flare, then 32 points.
+    static let islandInset: CGFloat = expandedTopRadius + 32
+    static let gutter: CGFloat = 8
+    static let railWidth: CGFloat = 3 * 46 + 2 * gutter
+    static let rowHeight: CGFloat = 28
+    /// Column labels above each section's rows.
+    static let headerHeight: CGFloat = 20
+    static let rowRadius: CGFloat = 4
+    static let rowFill = Color.white.opacity(0.08)
+    static let focusRing = Color.white.opacity(0.28)
+    static let mono = Font.system(size: 11, design: .monospaced)
+    static let monoTracking: CGFloat = 0.66
 
     // Color. The island is black to match the camera housing; depth comes from
     // lighter surfaces, not shadows. Greys lean slightly blue.
@@ -33,10 +45,30 @@ enum IslandStyle {
     static let danger = Color(red: 1.0, green: 0.47, blue: 0.43)
     static let positive = Color(red: 0.45, green: 0.86, blue: 0.55)
 
+    // Color rule, status first: green, yellow and red only when something changed or needs
+    // you. Each section has its own hue, used on its rail icon and its peeks. Service names
+    // keep their brand color.
+    static let statusGood = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
+    static let statusWarn = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
+    static let statusBad = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
+    static let trayHue = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
+    static let agentsHue = Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 0xFF / 255)
+    static let murmurHue = Color(red: 0xFF / 255, green: 0x9F / 255, blue: 0x0A / 255)
+    static let shelfHue = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
+    static let claudeCoral = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
+
+    static func color(for level: UsageLevel) -> Color {
+        switch level {
+        case .plenty: statusGood
+        case .getting: statusWarn
+        case .low: statusBad
+        }
+    }
+
     /// Closed-island corner radii per presentation: (top flare, bottom).
     static func collapsedRadii(_ presentation: CollapsedPresentation) -> (top: CGFloat, bottom: CGFloat) {
         switch presentation {
-        case .idle, .wings: (collapsedTopRadius, collapsedBottomRadius)
+        case .idle, .wings, .statusWings: (collapsedTopRadius, collapsedBottomRadius)
         case .peek: (10, 22)
         }
     }

@@ -479,7 +479,8 @@ final class StayAwake {
 
 // MARK: - All of it
 
-/// Shared by every display's island. Each service runs only while its widget is on the shelf.
+/// Shared by every display's island. Each service runs only while its widget is on the shelf,
+/// except AI usage and Murmur: they have their own sections in the open island.
 @MainActor
 final class ShelfServices {
     let clipboard = ClipboardWatcher()
@@ -506,7 +507,7 @@ final class ShelfServices {
         weather.setActive(shelf.contains(.weather))
         if !shelf.contains(.timer) { timer.reset() }
         if !shelf.contains(.stayAwake) { stayAwake.turnOff() }
-        aiUsage.setActive(shelf.contains(.aiUsage))
-        murmur.setActive(shelf.contains(.murmur))
+        aiUsage.setActive(true)
+        murmur.setActive(true)
     }
 }

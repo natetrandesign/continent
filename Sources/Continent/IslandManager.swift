@@ -54,6 +54,9 @@ final class IslandManager {
         }
     }
 
+    /// True while any display's island is open.
+    var isAnyOpen: Bool { controllers.contains { $0.isExpanded } }
+
     /// Shows a message in every island. Errors from background monitors land here.
     func showError(_ message: String) {
         controllers.forEach { $0.showError(message) }

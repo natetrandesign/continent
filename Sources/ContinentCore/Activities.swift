@@ -88,6 +88,12 @@ public enum ActivityKind: String, Sendable, CaseIterable {
     case volume
     case battery
     case download
+    /// Files just added to the tray.
+    case trayAdded
+    /// An AI plan window running low.
+    case usageLow
+    /// Murmur couldn't paste a dictation.
+    case pasteFailed
 }
 
 public enum ActivityContent: Equatable, Sendable {
@@ -96,6 +102,10 @@ public enum ActivityContent: Equatable, Sendable {
     case batteryLow(percent: Int)
     case charging(percent: Int)
     case download(fileName: String, byteCount: Int64, folderName: String)
+    /// `count` files added; `firstName` is the first of them.
+    case trayAdded(firstName: String, count: Int)
+    case usageLow(provider: AIProvider, leftPercent: Int)
+    case pasteFailed(text: String)
 
     public var kind: ActivityKind {
         switch self {
@@ -103,6 +113,9 @@ public enum ActivityContent: Equatable, Sendable {
         case .volume: .volume
         case .batteryLow, .charging: .battery
         case .download: .download
+        case .trayAdded: .trayAdded
+        case .usageLow: .usageLow
+        case .pasteFailed: .pasteFailed
         }
     }
 }
@@ -132,7 +145,8 @@ public final class ActivityCenter {
     @ObservationIgnored private let autoExpire: Bool
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
 
-    public static let lastingPriority: [ActivityKind] = [.nowPlaying]
+    /// Music keeps the notch while it plays; a low plan window shows when nothing is playing.
+    public static let lastingPriority: [ActivityKind] = [.nowPlaying, .usageLow]
 
     public init(now: @escaping () -> Date = { Date() }, autoExpire: Bool = true) {
         self.now = now
@@ -202,6 +216,8 @@ public enum CollapsedPresentation: Equatable, Sendable {
     case idle
     /// Notch-height, with a wing on each side of the camera (Now Playing).
     case wings
+    /// Notch-height, with wider wings for a status (a plan window running low).
+    case statusWings
     /// Taller card that drops below the camera for a short heads-up.
     case peek
 
@@ -209,13 +225,15 @@ public enum CollapsedPresentation: Equatable, Sendable {
         switch activity?.kind {
         case nil: self = .idle
         case .nowPlaying: self = .wings
-        case .volume, .battery, .download: self = .peek
+        case .usageLow: self = .statusWings
+        case .volume, .battery, .download, .trayAdded, .pasteFailed: self = .peek
         }
     }
 }
 
 public enum IslandMetrics {
     public static let wingWidth: CGFloat = 62
+    public static let statusWingWidth: CGFloat = 104
     public static let peekRowHeight: CGFloat = 46
     public static let peekMinimumWidth: CGFloat = 340
 
@@ -226,6 +244,8 @@ public enum IslandMetrics {
             return base
         case .wings:
             return CGSize(width: base.width + 2 * wingWidth, height: base.height)
+        case .statusWings:
+            return CGSize(width: base.width + 2 * statusWingWidth, height: base.height)
         case .peek:
             return CGSize(
                 width: max(peekMinimumWidth, base.width + 2 * wingWidth),

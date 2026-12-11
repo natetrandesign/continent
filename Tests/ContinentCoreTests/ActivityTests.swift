@@ -151,6 +151,32 @@ struct IslandMetricsTests {
         #expect(CollapsedPresentation(nil) == .idle)
         let volume = LiveActivity(content: .volume(level: 1, muted: false), postedAt: .now, expiresAt: .now)
         #expect(CollapsedPresentation(volume) == .peek)
+        let added = LiveActivity(content: .trayAdded(firstName: "a.pdf", count: 1), postedAt: .now, expiresAt: .now)
+        #expect(CollapsedPresentation(added) == .peek)
+        let failed = LiveActivity(content: .pasteFailed(text: "x"), postedAt: .now, expiresAt: .now)
+        #expect(CollapsedPresentation(failed) == .peek)
+        let low = LiveActivity(content: .usageLow(provider: .claude, leftPercent: 16), postedAt: .now, expiresAt: nil)
+        #expect(CollapsedPresentation(low) == .statusWings)
+    }
+
+    @Test func statusWingsAreWiderThanMusicWings() {
+        let wings = IslandMetrics.collapsedRect(for: notched, presentation: .wings)
+        let status = IslandMetrics.collapsedRect(for: notched, presentation: .statusWings)
+        #expect(status.width == 188 + 2 * IslandMetrics.statusWingWidth)
+        #expect(status.width > wings.width)
+        #expect(status.height == 32)
+        #expect(status.midX == wings.midX)
+    }
+
+    @Test @MainActor func musicKeepsTheNotchOverALowPlan() {
+        let center = ActivityCenter(autoExpire: false)
+        center.post(.usageLow(provider: .claude, leftPercent: 12))
+        #expect(center.current?.kind == .usageLow)
+        center.post(.nowPlaying(NowPlayingInfo(title: "t", artist: "a", album: "b", isPlaying: true,
+                                               duration: 1, source: .music, artwork: nil)))
+        #expect(center.current?.kind == .nowPlaying)
+        center.dismiss(.nowPlaying)
+        #expect(center.current?.kind == .usageLow)
     }
 }
 

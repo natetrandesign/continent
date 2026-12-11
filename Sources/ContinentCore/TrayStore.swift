@@ -31,6 +31,10 @@ public enum TrayError: LocalizedError, Equatable, Sendable {
 public final class TrayStore {
     public private(set) var items: [TrayItem] = []
     public private(set) var pinnedFolders: [URL] = []
+    /// When each item was added in this session, by item id. Not saved.
+    public private(set) var addedAt: [String: Date] = [:]
+    /// Called with the items each `add` put in the tray, newest first.
+    @ObservationIgnored public var onAdd: (([TrayItem]) -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fileManager: FileManager
@@ -74,8 +78,11 @@ public final class TrayStore {
         }
 
         if !added.isEmpty {
+            let now = Date()
+            for item in added { addedAt[item.id] = now }
             items.insert(contentsOf: added, at: 0)
             save()
+            onAdd?(added)
         }
         return errors
     }
@@ -186,8 +193,8 @@ public final class TrayStore {
 
 /// Where a tile dropped back onto the tray lands.
 public enum TrayOrder {
-    /// The slot for a drop at `x`, given each tile's horizontal midpoint in tray order:
-    /// before the first tile whose middle is right of the drop.
+    /// The slot for a drop at `x`, given each tile's midpoint along the tray in tray order:
+    /// before the first tile whose middle is past the drop. Works for a row (x) or a list (y).
     public static func slot(forDropAt x: Double, tileMidpoints: [Double]) -> Int {
         tileMidpoints.firstIndex { $0 > x } ?? tileMidpoints.count
     }
