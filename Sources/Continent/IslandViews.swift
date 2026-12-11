@@ -63,7 +63,7 @@ struct IslandRootView: View {
 }
 
 /// The open island, direction B: a strip beside the camera, then the rail and one section.
-/// 600 by 200 points of body: tabs and actions in the strip beside the camera, one section below.
+/// 600 by 166 points of body: tabs and actions in the strip beside the camera, one section below.
 struct TrayPanelView: View {
     let model: IslandModel
     let store: TrayStore
@@ -97,7 +97,7 @@ struct TrayPanelView: View {
     @ViewBuilder private var section: some View {
         switch model.page {
         case .tray: TraySection(model: model, store: store, actions: actions)
-        case .agents: AgentsSection(feed: model.shelf.aiUsage, showError: actions.showError)
+        case .agents: AgentsSection(feed: model.shelf.aiUsage)
         case .murmur: MurmurSection(feed: model.shelf.murmur)
         case .shelf: ShelfView(settings: model.settings, services: model.shelf, actions: actions)
         case .music: MusicSection(model: model, actions: actions)

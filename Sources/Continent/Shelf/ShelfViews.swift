@@ -18,16 +18,28 @@ struct ShelfView: View {
                     .buttonStyle(IslandPillButtonStyle())
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if Self.drawsWithoutScrolling {
+            // An overlay doesn't widen the layout, so cards past the edge are cut off like a scroll view's.
+            Color.clear.overlay(alignment: .topLeading) { cards }.clipped()
         } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(settings.shelf.widgets) { widget in
-                        card(for: widget)
-                    }
-                }
+            ScrollView(.horizontal, showsIndicators: false) { cards }
+        }
+    }
+
+    private var cards: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(settings.shelf.widgets) { widget in
+                card(for: widget)
             }
         }
     }
+
+    #if DEBUG
+    /// The preview renderer can't draw scroll views, so it draws the cards without one.
+    nonisolated(unsafe) static var drawsWithoutScrolling = false
+    #else
+    static let drawsWithoutScrolling = false
+    #endif
 
     @ViewBuilder
     private func card(for widget: ShelfWidget) -> some View {
@@ -283,25 +295,35 @@ struct StatsCard: View {
 
     var body: some View {
         let reading = monitor.reading
-        ShelfCard(title: "System", width: 200) {
+        // Two columns, three rows: five stats fit the short shelf card.
+        ShelfCard(title: "System", width: 300) {
             if let error = monitor.errorMessage {
                 Note(error, color: IslandStyle.danger)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    stat("CPU", "\(Int((reading.cpu * 100).rounded()))%")
-                    Sparkline(values: monitor.cpuHistory.values, maxValue: 1)
-                        .frame(width: 56, height: 14)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                GridRow {
+                    HStack(spacing: 8) {
+                        stat("CPU", "\(Int((reading.cpu * 100).rounded()))%")
+                        Sparkline(values: monitor.cpuHistory.values, maxValue: 1)
+                            .frame(width: 40, height: 14)
+                    }
+                    stat("Disk free", Self.storage(reading.diskFree))
                 }
-                if let memory = reading.memory {
-                    stat("Memory", "\(Self.memory(memory.used)) of \(Self.memory(memory.total))")
-                        .help("Memory used, as in Activity Monitor. App \(Self.memory(memory.app)), wired \(Self.memory(memory.wired)), compressed \(Self.memory(memory.compressed)). Cached files (\(Self.memory(memory.cachedFiles))) don't count.")
-                } else {
-                    stat("Memory", "–")
+                GridRow {
+                    Group {
+                        if let memory = reading.memory {
+                            stat("Memory", "\(Self.memory(memory.used)) of \(Self.memory(memory.total))")
+                                .help("Memory used, as in Activity Monitor. App \(Self.memory(memory.app)), wired \(Self.memory(memory.wired)), compressed \(Self.memory(memory.compressed)). Cached files (\(Self.memory(memory.cachedFiles))) don't count.")
+                        } else {
+                            stat("Memory", "–")
+                        }
+                    }
+                    .gridCellColumns(2)
                 }
-                stat("Disk free", Self.storage(reading.diskFree))
-                stat("Down", SystemStatsMath.formatRate(reading.download))
-                stat("Up", SystemStatsMath.formatRate(reading.upload))
+                GridRow {
+                    stat("Down", SystemStatsMath.formatRate(reading.download))
+                    stat("Up", SystemStatsMath.formatRate(reading.upload))
+                }
             }
         }
     }
@@ -311,7 +333,7 @@ struct StatsCard: View {
             Text(label)
                 .font(.system(size: 11))
                 .foregroundStyle(IslandStyle.secondaryText)
-                .frame(width: 58, alignment: .leading)
+                .frame(width: 50, alignment: .leading)
             Text(value)
                 .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(IslandStyle.primaryText)
@@ -363,21 +385,22 @@ struct TimerCard: View {
     var body: some View {
         let timer = store.timer
         let remaining = timer.remaining(at: store.now)
-        ShelfCard(title: timer.phase.title, width: 150) {
+        // The time, then the progress bar and controls on one row, to fit the short shelf card.
+        ShelfCard(title: timer.phase.title, width: 220) {
             Text(FocusTimer.format(remaining))
-                .font(.system(size: 30, weight: .semibold).monospacedDigit())
+                .font(.system(size: 28, weight: .semibold).monospacedDigit())
                 .foregroundStyle(IslandStyle.primaryText)
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(IslandStyle.surfaceHover)
-                    Capsule()
-                        .fill(IslandStyle.primaryText.opacity(0.8))
-                        .frame(width: geometry.size.width * timer.progress(at: store.now))
+            HStack(spacing: 8) {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(IslandStyle.surfaceHover)
+                        Capsule()
+                            .fill(IslandStyle.primaryText.opacity(0.8))
+                            .frame(width: geometry.size.width * timer.progress(at: store.now))
+                    }
                 }
-            }
-            .frame(height: 4)
-            .accessibilityLabel("\(Int((timer.progress(at: store.now) * 100).rounded())) percent done")
-            HStack(spacing: 6) {
+                .frame(height: 4)
+                .accessibilityLabel("\(Int((timer.progress(at: store.now) * 100).rounded())) percent done")
                 Button(timer.isRunning ? "Pause" : "Start", action: store.toggle)
                     .buttonStyle(IslandPillButtonStyle())
                 Button("Reset", action: store.reset)
@@ -393,17 +416,18 @@ struct StayAwakeCard: View {
     let stayAwake: StayAwake
 
     var body: some View {
-        ShelfCard(title: "Stay awake", width: 160) {
+        ShelfCard(title: "Stay awake", width: 220) {
             if stayAwake.isOn {
                 Text(stayAwake.until.map { "On until \($0.formatted(.dateTime.hour().minute()))" } ?? "On")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(IslandStyle.positive)
-                Note("The display won't sleep.")
+                    .help("The display won't sleep.")
                 Button("Turn off", action: stayAwake.turnOff)
                     .buttonStyle(IslandPillButtonStyle())
             } else {
                 Note("Keep the display awake for:")
-                VStack(alignment: .leading, spacing: 4) {
+                // One row, to fit the short shelf card.
+                HStack(spacing: 10) {
                     ForEach(StayAwake.Length.allCases) { length in
                         Button(length.title) { stayAwake.turnOn(length) }
                             .buttonStyle(IslandTextButtonStyle())

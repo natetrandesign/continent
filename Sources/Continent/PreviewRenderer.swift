@@ -47,7 +47,7 @@ enum PreviewRenderer {
         let fullStore = TrayStore(defaults: try scratchDefaults())
         // Four files and a folder: five rows, the most that show without scrolling
         // (the renderer can't draw a ScrollView).
-        fullStore.add(files.prefix(3).reversed().map { samples.appendingPathComponent($0) })
+        fullStore.add(files.prefix(2).reversed().map { samples.appendingPathComponent($0) })
         try fullStore.pin(folder)
 
         try write(plain, expanded: false, store: emptyStore, to: output.appendingPathComponent("1-no-notch-collapsed.png"))
@@ -104,8 +104,10 @@ enum PreviewRenderer {
                   page: .music, to: output.appendingPathComponent("18-notch-music.png"))
         try write(notched, expanded: true, store: fullStore, page: .music,
                   to: output.appendingPathComponent("19-notch-music-empty.png"))
+        ShelfView.drawsWithoutScrolling = true
         try write(notched, expanded: true, store: fullStore, page: .shelf,
                   to: output.appendingPathComponent("20-notch-shelf.png"))
+        ShelfView.drawsWithoutScrolling = false
     }
 
     private static func writeSections(_ layout: IslandLayout, store: TrayStore, to output: URL) throws {
@@ -140,6 +142,15 @@ enum PreviewRenderer {
                   to: output.appendingPathComponent("13-notch-agents.png"))
         try write(layout, expanded: true, store: store, page: .murmur, shelf: shelf, settings: settings,
                   to: output.appendingPathComponent("14-notch-murmur.png"))
+        // The shelf cards that are off by default, with the sample data above.
+        settings.shelf = ShelfLayout([.timer, .stayAwake, .aiUsage, .murmur])
+        ShelfView.drawsWithoutScrolling = true
+        try write(layout, expanded: true, store: store, page: .shelf, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("21-notch-shelf-optional.png"))
+        settings.shelf = ShelfLayout([.murmur, .stats])
+        try write(layout, expanded: true, store: store, page: .shelf, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("22-notch-shelf-optional-2.png"))
+        ShelfView.drawsWithoutScrolling = false
 
         let headsUps: [(String, ActivityContent)] = [
             ("15-tray-added", .trayAdded(firstName: "Contact sheet.pdf", count: 1)),

@@ -245,7 +245,7 @@ struct TraySection: View {
                     .onDisappear { model.itemTileFrames[item.id] = nil }
             }
         }
-        if rowCount > 4 {
+        if rowCount > 3 {
             ScrollView(.vertical, showsIndicators: false) { list }
         } else {
             list.frame(maxHeight: .infinity, alignment: .top)
@@ -433,21 +433,23 @@ struct TrayRow: View {
 
 struct AgentsSection: View {
     let feed: AIUsageFeed
-    let showError: (String) -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(AIProvider.allCases.enumerated()), id: \.element) { index, provider in
-                ProviderRow(provider: provider, state: feed.states[provider] ?? .loading)
-                    .overlay(alignment: .top) {
-                        if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
-                    }
+        VStack(spacing: 4) {
+            ColumnHeader {
+                Spacer(minLength: 0)
+                AgentsUpdatedNote(feed: feed)
             }
-            AppOnlyRow(feed: feed, showError: showError)
-                .overlay(alignment: .top) { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
+            VStack(spacing: 0) {
+                ForEach(Array(AIProvider.allCases.enumerated()), id: \.element) { index, provider in
+                    ProviderRow(provider: provider, state: feed.states[provider] ?? .loading)
+                        .overlay(alignment: .top) {
+                            if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
+                        }
+                }
+            }
             Spacer(minLength: 0)
         }
-        .padding(.top, IslandStyle.headerHeight + 4)
         .onAppear { if feed.states.isEmpty { feed.refresh() } }
     }
 }
@@ -530,81 +532,7 @@ private struct ProviderRow: View {
     }
 }
 
-/// Services that don't share their plan limits with other apps. Their row opens the app,
-/// where the limits are shown. Names and colors only: no logos.
-enum AppOnlyService: CaseIterable {
-    case gemini
-    case grok
-
-    var name: String {
-        switch self {
-        case .gemini: "Gemini"
-        case .grok: "Grok"
-        }
-    }
-
-    var nameColor: Color {
-        switch self {
-        case .gemini: Color(red: 0x47 / 255, green: 0x96 / 255, blue: 0xE3 / 255)
-        case .grok: IslandStyle.primaryText
-        }
-    }
-
-    /// The installed app, or nil. Grok is a Safari web app, so it's found by name, not bundle id.
-    var appURL: URL? {
-        switch self {
-        case .gemini:
-            return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.GeminiMacOS")
-        case .grok:
-            let folders = [
-                URL(fileURLWithPath: "/Applications", isDirectory: true),
-                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true),
-            ]
-            return folders.map { $0.appendingPathComponent("Grok.app") }
-                .first { FileManager.default.fileExists(atPath: $0.path) }
-        }
-    }
-}
-
-/// Gemini and Grok on one row: each name, then a link that opens its app.
-private struct AppOnlyRow: View {
-    let feed: AIUsageFeed
-    let showError: (String) -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ForEach(AppOnlyService.allCases, id: \.self) { service in
-                HStack(spacing: 12) {
-                    Text(service.name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(service.nameColor)
-                        .lineLimit(1)
-                        .frame(width: 64, alignment: .leading)
-                    if let url = service.appURL {
-                        BandButton(title: "Open", help: "\(service.name) shows its limits only in its own app. Opens it.") {
-                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-                                guard let error else { return }
-                                DispatchQueue.main.async {
-                                    showError("Couldn't open \(service.name): \(error.localizedDescription)")
-                                }
-                            }
-                        }
-                        // Text lines up with the Window column; the padding is the hover fill.
-                        .padding(.leading, -6)
-                    } else {
-                        MonoLabel("Not installed")
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-            AgentsUpdatedNote(feed: feed)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: IslandStyle.rowHeight)
-    }
-}
-
-/// "Updated 2 min ago" at the end of the Agents table.
+/// "Updated 2 min ago" above the Agents table.
 struct AgentsUpdatedNote: View {
     let feed: AIUsageFeed
 
@@ -627,7 +555,7 @@ struct MurmurSection: View {
     let feed: MurmurFeed
     @State private var copiedID: Int64?
 
-    static let rowLimit = 4
+    static let rowLimit = 3
 
     var body: some View {
         if let error = feed.errorMessage {

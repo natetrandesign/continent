@@ -77,7 +77,7 @@ struct NotchGeometryTests {
             auxiliaryLeftWidth: 662,
             auxiliaryRightWidth: 662
         )
-        // 600 of body plus two 14-point flares; 32 + 10 + 146 + 12 tall.
-        #expect(layout.expandedRect.size == CGSize(width: 628, height: 200))
+        // 600 of body plus two 14-point flares; 32 + 10 + 112 + 12 tall.
+        #expect(layout.expandedRect.size == CGSize(width: 628, height: 166))
     }
 }

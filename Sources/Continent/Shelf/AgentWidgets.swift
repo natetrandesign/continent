@@ -181,7 +181,7 @@ private struct ProviderColumn: View {
     let state: AIUsageFeed.State
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(provider.name)
                     .font(provider.nameFont)
@@ -233,13 +233,9 @@ private struct ProviderColumn: View {
                 }
             }
             .frame(height: 4)
-            if let resetsAt = window.resetsAt {
-                Text(Self.resetText(resetsAt))
-                    .font(.system(size: 9))
-                    .foregroundStyle(IslandStyle.secondaryText)
-                    .help(resetsAt.formatted(date: .abbreviated, time: .shortened))
-            }
         }
+        // The reset time is a hover note, so two meters fit the short shelf card.
+        .help(window.resetsAt.map { "\(Self.resetText($0)), \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
     }
 
     /// "Resets in 2h 41m" within a day, else "Resets Fri 8:00 AM".

@@ -17,14 +17,14 @@ enum IslandStyle {
     static let contentPadding: CGFloat = 18
     static let tileRadius: CGFloat = expandedBottomRadius - contentPadding
     static let tileSize = CGSize(width: 84, height: 96)
-    static let shelfCardHeight: CGFloat = 146
+    static let shelfCardHeight: CGFloat = sectionHeight
 
     // The open island: tabs beside the camera, one full-width section under them.
     /// Content edge: the same 18 points in from the body as the tile radius math assumes.
     static let islandInset: CGFloat = expandedTopRadius + contentPadding
     static let gutter: CGFloat = 8
-    /// Section height under the strip: a header and four rows, or one shelf card.
-    static let sectionHeight: CGFloat = shelfCardHeight
+    /// Section height under the strip: column labels and three rows, or one shelf card.
+    static let sectionHeight: CGFloat = 112
     static let rowHeight: CGFloat = 28
     /// Column labels above each section's rows.
     static let headerHeight: CGFloat = 20
