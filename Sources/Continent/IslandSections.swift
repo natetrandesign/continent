@@ -103,126 +103,91 @@ struct BandButton: View {
 
 // MARK: - Rail
 
-struct IslandRail: View {
+/// The sections as tabs in the strip left of the camera. Icons only, except the open
+/// section, which shows its name. Every tab names itself on hover.
+struct IslandTabs: View {
     let model: IslandModel
     let store: TrayStore
-    let actions: IslandActions
 
     var body: some View {
-        // Five items fill the rail: 24 + 5 x 28 = 164 of 168 points.
-        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(IslandPage.allCases, id: \.self) { page in
-                RailItem(page: page, isSelected: model.page == page, accessory: accessory(for: page)) {
+                IslandTab(page: page, isSelected: model.page == page, help: help(for: page), artwork: artwork(for: page)) {
                     model.page = page
                 }
             }
         }
-        // Level with the first row beside it: below the column labels.
-        .padding(.top, IslandStyle.headerHeight + 4)
-        .frame(width: IslandStyle.railWidth, alignment: .topLeading)
-        .frame(maxHeight: .infinity, alignment: .top)
+        // Never squeezed: the strip's spacer gives way first.
+        .fixedSize()
     }
 
-    private func accessory(for page: IslandPage) -> RailItem.Accessory {
+    private func help(for page: IslandPage) -> String {
         switch page {
-        case .tray: return store.items.isEmpty ? .none : .count(store.items.count)
-        case .shelf: return .key("⌃⌥V")
-        case .agents, .murmur: return .none
+        case .tray:
+            let count = store.items.count
+            return count == 0 ? "Tray" : (count == 1 ? "Tray, 1 file" : "Tray, \(count) files")
+        case .shelf: return "Shelf. Control Option V opens it from anywhere."
         case .music:
-            guard model.settings.showNowPlaying, let info = model.nowPlaying.current else { return .none }
-            return .player(info) { command in actions.media(command, info.source) }
+            guard model.settings.showNowPlaying, let track = model.nowPlaying.current else { return "Music" }
+            return "Music: \(track.title)"
+        case .agents, .murmur: return page.title
         }
+    }
+
+    /// The album art stands in for the Music icon while something plays.
+    private func artwork(for page: IslandPage) -> Data? {
+        guard page == .music, model.settings.showNowPlaying else { return nil }
+        return model.nowPlaying.current?.artwork
     }
 }
 
-struct RailItem: View {
-    enum Accessory {
-        case none
-        case count(Int)
-        case key(String)
-        /// Back, play or pause, and next, so music is one click from any section.
-        case player(NowPlayingInfo, send: (MediaController.Command) -> Void)
-    }
-
+struct IslandTab: View {
     let page: IslandPage
     let isSelected: Bool
-    let accessory: Accessory
+    let help: String
+    let artwork: Data?
     let select: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        // Not a Button: the player controls inside it need their own clicks.
-        HStack(spacing: 8) {
-            icon.frame(width: 16)
-            Text(page.title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isSelected ? IslandStyle.primaryText : IslandStyle.secondaryText)
-                .lineLimit(1)
-                .fixedSize()
-            Spacer(minLength: 0)
-            switch accessory {
-            case .none: EmptyView()
-            case .count(let count): MonoLabel("\(count)")
-            case .key(let key): KeyCap(text: key)
-            case .player(let info, let send): RailTransport(info: info, send: send)
+        Button(action: select) {
+            HStack(spacing: 5) {
+                icon
+                if isSelected {
+                    Text(page.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(IslandStyle.primaryText)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
+            .padding(.horizontal, isSelected ? 7 : 0)
+            .frame(minWidth: 24, minHeight: 24)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isSelected || hovering ? IslandStyle.rowFill : .clear)
+            )
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 8)
-        .frame(height: IslandStyle.rowHeight)
-        .background(
-            RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
-                .fill(isSelected || hovering ? IslandStyle.rowFill : .clear)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(perform: select)
-        .onHover { hovering = $0 }
-        .accessibilityElement(children: .contain)
+        .buttonStyle(.plain)
+        .help(help)
         .accessibilityLabel(page.title)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, select)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onHover { hovering = $0 }
     }
 
-    /// The section's icon, or the album art while music plays.
     @ViewBuilder private var icon: some View {
-        if case .player(let info, _) = accessory, info.artwork != nil {
-            Artwork(data: info.artwork, size: 16, cornerRadius: 3)
+        if let artwork {
+            Artwork(data: artwork, size: 14, cornerRadius: 3)
         } else {
             Image(systemName: page.symbolName)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(page.hue)
+                .frame(width: 14)
         }
     }
 }
 
-/// Small back, play or pause, and next buttons for the Music rail item.
-private struct RailTransport: View {
-    let info: NowPlayingInfo
-    let send: (MediaController.Command) -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            control("backward.fill", "Previous track") { send(.previous) }
-            control(info.isPlaying ? "pause.fill" : "play.fill", info.isPlaying ? "Pause" : "Play") { send(.playPause) }
-            control("forward.fill", "Next track") { send(.next) }
-        }
-        .help("\(info.title) by \(info.artist)")
-    }
-
-    private func control(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(IslandStyle.primaryText)
-                .frame(width: 18, height: 20)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
-    }
-}
-
-/// Column labels above a section's rows.
 struct ColumnHeader<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -280,7 +245,7 @@ struct TraySection: View {
                     .onDisappear { model.itemTileFrames[item.id] = nil }
             }
         }
-        if rowCount > 5 {
+        if rowCount > 4 {
             ScrollView(.vertical, showsIndicators: false) { list }
         } else {
             list.frame(maxHeight: .infinity, alignment: .top)
@@ -471,72 +436,59 @@ struct AgentsSection: View {
     let showError: (String) -> Void
 
     var body: some View {
-        VStack(spacing: 4) {
-            ColumnHeader {
-                MonoLabel("Service").frame(width: 64, alignment: .leading)
-                MonoLabel("Window").frame(width: 56, alignment: .leading)
-                Spacer(minLength: 0)
-                MonoLabel("Left").frame(width: 40, alignment: .trailing)
-                    .help("Green 50% or more, yellow under 50%, red under 20%.")
-                MonoLabel("Resets").frame(width: 96, alignment: .trailing)
+        VStack(spacing: 0) {
+            ForEach(Array(AIProvider.allCases.enumerated()), id: \.element) { index, provider in
+                ProviderRow(provider: provider, state: feed.states[provider] ?? .loading)
+                    .overlay(alignment: .top) {
+                        if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
+                    }
             }
-            VStack(spacing: 0) {
-                ForEach(Array(AIProvider.allCases.enumerated()), id: \.element) { index, provider in
-                    ProviderRows(provider: provider, state: feed.states[provider] ?? .loading)
-                        .overlay(alignment: .top) {
-                            if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
-                        }
-                }
-                AppOnlyRow(showError: showError)
-                    .overlay(alignment: .top) { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
-            }
+            AppOnlyRow(feed: feed, showError: showError)
+                .overlay(alignment: .top) { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
             Spacer(minLength: 0)
         }
+        .padding(.top, IslandStyle.headerHeight + 4)
         .onAppear { if feed.states.isEmpty { feed.refresh() } }
     }
 }
 
-private struct ProviderRows: View {
+/// One service on one row: its name, then each limit window side by side.
+private struct ProviderRow: View {
     let provider: AIProvider
     let state: AIUsageFeed.State
 
     var body: some View {
-        VStack(spacing: 0) { rows }
-    }
-
-    @ViewBuilder private var rows: some View {
-        switch state {
-        case .loading:
-            row(first: true) {
+        HStack(spacing: 12) {
+            name.frame(width: 64, alignment: .leading)
+            switch state {
+            case .loading:
                 ProgressView().controlSize(.mini)
                 Spacer(minLength: 0)
-            }
-        case .failed(let message):
-            row(first: true) {
+            case .failed(let message):
                 Text(message)
                     .font(.system(size: 11))
                     .foregroundStyle(IslandStyle.statusBad)
                     .lineLimit(1)
                     .help(message)
                 Spacer(minLength: 0)
-            }
-        case .loaded(let usage):
-            ForEach(Array(usage.windows.enumerated()), id: \.offset) { index, window in
-                windowRow(window, index: index)
+            case .loaded(let usage):
+                ForEach(Array(usage.windows.prefix(2).enumerated()), id: \.offset) { _, window in
+                    windowCell(window)
+                }
+                if usage.windows.count < 2 { Spacer(minLength: 0) }
             }
         }
+        .padding(.horizontal, 8)
+        .frame(height: IslandStyle.rowHeight)
+        .accessibilityElement(children: .combine)
     }
 
-    private func windowRow(_ window: UsageWindow, index: Int) -> some View {
+    /// "5 HOURS", a bar of what's left, the percent, and when it resets.
+    private func windowCell(_ window: UsageWindow) -> some View {
         let level = UsageLevel(leftPercent: window.leftPercent)
         let color = IslandStyle.color(for: level)
-        return HStack(spacing: 12) {
-            Group {
-                // The service name once, on its first row; no plan names.
-                if index == 0 { name } else { Color.clear }
-            }
-            .frame(width: 64, alignment: .leading)
-            MonoLabel(window.label).frame(width: 56, alignment: .leading)
+        return HStack(spacing: 6) {
+            MonoLabel(window.label).frame(width: 52, alignment: .leading)
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.10))
@@ -547,23 +499,13 @@ private struct ProviderRows: View {
             Text("\(Int(window.leftPercent.rounded()))%")
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(color)
-                .frame(width: 40, alignment: .trailing)
+                .frame(width: 36, alignment: .trailing)
+                .help("Green 50% or more left, yellow under 50%, red under 20%.")
             MonoLabel(window.resetsAt.map { Self.resetText($0) } ?? "")
                 .frame(width: 96, alignment: .trailing)
                 .help(window.resetsAt?.formatted(date: .abbreviated, time: .shortened) ?? "")
         }
-        .padding(.horizontal, 8)
-        .frame(height: IslandStyle.rowHeight)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func row(first: Bool, @ViewBuilder content: () -> some View) -> some View {
-        HStack(spacing: 12) {
-            name.frame(width: 64, alignment: .leading)
-            content()
-        }
-        .padding(.horizontal, 8)
-        .frame(height: IslandStyle.rowHeight)
+        .frame(maxWidth: .infinity)
     }
 
     /// Each service's own color and type. Names and colors only: no logos.
@@ -626,6 +568,7 @@ enum AppOnlyService: CaseIterable {
 
 /// Gemini and Grok on one row: each name, then a link that opens its app.
 private struct AppOnlyRow: View {
+    let feed: AIUsageFeed
     let showError: (String) -> Void
 
     var body: some View {
@@ -654,14 +597,14 @@ private struct AppOnlyRow: View {
                 }
             }
             Spacer(minLength: 0)
-            MonoLabel("Limits in app")
+            AgentsUpdatedNote(feed: feed)
         }
         .padding(.horizontal, 8)
         .frame(height: IslandStyle.rowHeight)
     }
 }
 
-/// "Updated 2 min ago" in the strip beside the camera on the Agents section.
+/// "Updated 2 min ago" at the end of the Agents table.
 struct AgentsUpdatedNote: View {
     let feed: AIUsageFeed
 
@@ -684,7 +627,7 @@ struct MurmurSection: View {
     let feed: MurmurFeed
     @State private var copiedID: Int64?
 
-    static let rowLimit = 5
+    static let rowLimit = 4
 
     var body: some View {
         if let error = feed.errorMessage {

@@ -17,10 +17,10 @@ public struct IslandLayout: Equatable, Sendable {
 }
 
 public enum NotchGeometry {
-    /// 704 points of island body plus the two 14-point flares at the top corners.
-    public static let defaultExpandedSize = CGSize(width: 732, height: 232)
+    /// 600 points of island body plus the two 14-point flares at the top corners.
+    public static let defaultExpandedSize = CGSize(width: 628, height: 200)
     /// Room below the strip beside the camera: 16 above the content, 168 of content, 16 below.
-    public static let contentDepth: CGFloat = 200
+    public static let contentDepth: CGFloat = 168
     /// Island width on displays without a notch.
     public static let fallbackCollapsedWidth: CGFloat = 180
     /// Used when the menu bar height can't be read (for example, menu bar set to auto-hide).

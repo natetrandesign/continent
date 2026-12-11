@@ -47,7 +47,7 @@ enum PreviewRenderer {
         let fullStore = TrayStore(defaults: try scratchDefaults())
         // Four files and a folder: five rows, the most that show without scrolling
         // (the renderer can't draw a ScrollView).
-        fullStore.add(files.prefix(4).reversed().map { samples.appendingPathComponent($0) })
+        fullStore.add(files.prefix(3).reversed().map { samples.appendingPathComponent($0) })
         try fullStore.pin(folder)
 
         try write(plain, expanded: false, store: emptyStore, to: output.appendingPathComponent("1-no-notch-collapsed.png"))
@@ -104,6 +104,8 @@ enum PreviewRenderer {
                   page: .music, to: output.appendingPathComponent("18-notch-music.png"))
         try write(notched, expanded: true, store: fullStore, page: .music,
                   to: output.appendingPathComponent("19-notch-music-empty.png"))
+        try write(notched, expanded: true, store: fullStore, page: .shelf,
+                  to: output.appendingPathComponent("20-notch-shelf.png"))
     }
 
     private static func writeSections(_ layout: IslandLayout, store: TrayStore, to output: URL) throws {

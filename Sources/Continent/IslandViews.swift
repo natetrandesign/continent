@@ -63,7 +63,7 @@ struct IslandRootView: View {
 }
 
 /// The open island, direction B: a strip beside the camera, then the rail and one section.
-/// 704 by 232 points: 32 to the side of the content, 16 below the strip and below the content.
+/// 600 by 200 points of body: tabs and actions in the strip beside the camera, one section below.
 struct TrayPanelView: View {
     let model: IslandModel
     let store: TrayStore
@@ -71,25 +71,25 @@ struct TrayPanelView: View {
 
     /// Room left clear for the camera in the strip at the top.
     private var cameraGap: CGFloat {
-        model.layout.hasNotch ? model.layout.collapsedRect.width + 24 : 24
+        model.layout.hasNotch ? model.layout.collapsedRect.width + 12 : 24
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             band
-            if let message = model.errorMessage {
-                ErrorBanner(message: message) { model.errorMessage = nil }
-                    .padding(.horizontal, IslandStyle.islandInset)
-                    .padding(.top, 8)
-            }
-            HStack(alignment: .top, spacing: IslandStyle.gutter) {
-                IslandRail(model: model, store: store, actions: actions)
+            // Fixed height, so an error banner pushes the section's rows down, not the strip up.
+            VStack(alignment: .leading, spacing: 8) {
+                if let message = model.errorMessage {
+                    ErrorBanner(message: message) { model.errorMessage = nil }
+                }
                 section
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .clipped()
             }
-            .padding(.top, 16)
+            .frame(height: IslandStyle.sectionHeight, alignment: .top)
+            .clipped()
+            .padding(.top, 10)
             .padding(.horizontal, IslandStyle.islandInset)
-            .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -104,23 +104,17 @@ struct TrayPanelView: View {
         }
     }
 
-    /// Left of the camera: what's in the section, and its one destructive action.
-    /// Right of it: the section's other action, the shortcut that opens the island, settings.
+    /// Left of the camera: the section tabs. Right of it: the open section's actions, then settings.
     private var band: some View {
         HStack(spacing: 8) {
-            if model.page == .agents {
-                AgentsUpdatedNote(feed: model.shelf.aiUsage)
-            } else {
-                MonoLabel(summary)
-            }
-            if model.page == .tray && !store.items.isEmpty {
-                BandButton(title: "Clear", help: "Remove every file from the tray. Files on disk are not touched.") {
-                    store.clear()
-                }
-            }
+            IslandTabs(model: model, store: store)
             Spacer(minLength: cameraGap)
             switch model.page {
             case .tray:
+                if !store.items.isEmpty {
+                    IslandIconButton(systemName: "xmark.circle",
+                                     help: "Clear the tray. Files on disk are not touched.", action: store.clear)
+                }
                 IslandIconButton(systemName: "pin", help: "Pin a folder", action: actions.pinFolder)
             case .agents:
                 IslandIconButton(systemName: "arrow.clockwise", help: "Refresh now. Refreshes on its own every 5 minutes.",
@@ -134,31 +128,10 @@ struct TrayPanelView: View {
             case .music:
                 EmptyView()
             }
-            KeyCap(text: "⌃⌥V")
-                .help("Control Option V opens the island on the Shelf.")
             IslandIconButton(systemName: "gearshape", help: "Settings", action: actions.openSettings)
         }
         .frame(height: model.layout.topBarHeight)
         .padding(.horizontal, IslandStyle.islandInset)
-    }
-
-    private var summary: String {
-        switch model.page {
-        case .tray:
-            let count = store.items.count
-            return count == 0 ? "Tray empty" : (count == 1 ? "1 file" : "\(count) files")
-        case .agents:
-            return "Plan limits"  // shown as "Updated N min ago" instead
-        case .murmur:
-            guard let count = model.shelf.murmur.totalCount else { return "Dictations" }
-            return count == 1 ? "1 dictation" : "\(count) dictations"
-        case .shelf:
-            let count = model.settings.shelf.widgets.count
-            return count == 1 ? "1 widget" : "\(count) widgets"
-        case .music:
-            guard model.settings.showNowPlaying, let track = model.nowPlaying.current else { return "Nothing playing" }
-            return track.isPlaying ? "Now playing" : "Paused"
-        }
     }
 }
 

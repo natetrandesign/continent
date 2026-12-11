@@ -69,7 +69,7 @@ struct NotchGeometryTests {
         #expect(layout.windowFrame.maxY == 982)
     }
 
-    @Test func openIslandFitsTheRailGrid() {
+    @Test func openIslandFitsTheTabGrid() {
         let layout = NotchGeometry.layout(
             screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
             visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 950),
@@ -77,7 +77,7 @@ struct NotchGeometryTests {
             auxiliaryLeftWidth: 662,
             auxiliaryRightWidth: 662
         )
-        // 704 of body plus two 14-point flares; 32 + 16 + 168 + 16 tall.
-        #expect(layout.expandedRect.size == CGSize(width: 732, height: 232))
+        // 600 of body plus two 14-point flares; 32 + 10 + 146 + 12 tall.
+        #expect(layout.expandedRect.size == CGSize(width: 628, height: 200))
     }
 }

@@ -19,12 +19,12 @@ enum IslandStyle {
     static let tileSize = CGSize(width: 84, height: 96)
     static let shelfCardHeight: CGFloat = 146
 
-    // The open island's grid: 640 points of content, 12 columns of 46 with 8-point gutters.
-    // The rail spans 3 columns, the section spans the other 9.
-    /// From the island window's edge to content: the 14-point flare, then 32 points.
-    static let islandInset: CGFloat = expandedTopRadius + 32
+    // The open island: tabs beside the camera, one full-width section under them.
+    /// Content edge: the same 18 points in from the body as the tile radius math assumes.
+    static let islandInset: CGFloat = expandedTopRadius + contentPadding
     static let gutter: CGFloat = 8
-    static let railWidth: CGFloat = 3 * 46 + 2 * gutter
+    /// Section height under the strip: a header and four rows, or one shelf card.
+    static let sectionHeight: CGFloat = shelfCardHeight
     static let rowHeight: CGFloat = 28
     /// Column labels above each section's rows.
     static let headerHeight: CGFloat = 20
