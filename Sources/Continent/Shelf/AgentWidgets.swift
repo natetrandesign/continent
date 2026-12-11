@@ -175,6 +175,7 @@ private struct ProviderColumn: View {
                         .background(Capsule().fill(provider.accent.opacity(0.16)))
                 }
             }
+            .frame(height: 18)  // same height for both names, so the meters line up
             switch state {
             case .loading:
                 ProgressView().controlSize(.small)

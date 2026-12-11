@@ -56,7 +56,7 @@ What Phase 4 does not do yet: screenshots and screen recording with an editor, s
 
 Two more shelf widgets, added in Settings like the others:
 
-- **AI usage:** how much of your Claude and ChatGPT plan limits is left, for the 5-hour and weekly windows, with when each resets. It uses the sign-ins Claude Code and Codex already keep on this Mac: Claude Code's from the login Keychain (macOS asks once; choose Always Allow), Codex's from `~/.codex/auth.json`. If either is signed out, the widget says how to sign in. Refreshes every 5 minutes, or with the refresh button. Neither usage endpoint is a public API.
+- **AI usage:** how much of your Claude and ChatGPT plan limits is left, for the 5-hour and weekly windows, with when each resets. It uses the sign-ins Claude Code and Codex already keep on this Mac: Claude Code's from the login Keychain (macOS asks once; choose Always Allow), Codex's from `~/.codex/auth.json`. If either is signed out, the widget says how to sign in. For Claude that means `claude auth login` in Terminal; the Claude desktop app's sign-in is separate. Refreshes every 5 minutes, or with the refresh button. Neither usage endpoint is a public API.
 - **Murmur:** your recent dictations from Murmur, your dictation app, read-only from its history file. Click one to copy it. **All** opens the full history in a window where you can search, read whole dictations, select text and copy.
 
 ## Build and run

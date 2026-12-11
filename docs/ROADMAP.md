@@ -94,9 +94,9 @@ Shipped (2026-12-10):
 - AI usage widget: plan limit left for Claude and ChatGPT (5-hour and weekly), with reset times and each service's colors
 - Murmur widget: recent dictations, click to copy, plus a searchable history window
 
-How it works: Claude's numbers come from the usage endpoint Claude Code's `/usage` reads, with Claude Code's own token from the Keychain item "Claude Code-credentials". ChatGPT's come from the usage endpoint Codex reads, with Codex's token from `~/.codex/auth.json`; that response format was checked live on 2026-12-10. Continent never renews either token: when one expires, the owning tool renews it the next time it runs. Murmur's history is its SQLite file, opened read-only and re-read when its modification stamp changes.
+How it works: Claude's numbers come from the usage endpoint Claude Code's `/usage` reads, with Claude Code's own token from the Keychain item "Claude Code-credentials". ChatGPT's come from the usage endpoint Codex reads, with Codex's token from `~/.codex/auth.json`; Continent never renews either token: when one expires, the owning tool renews it the next time it runs. Murmur's history is its SQLite file, opened read-only and re-read when its modification stamp changes.
 
-Not verified: a successful Claude response, because Claude Code was signed out on this Mac while this was built. The parser follows the known `/usage` format (`five_hour` and `seven_day` with `utilization` and `resets_at`) and fails loudly if it differs.
+Both response formats were checked live on 2026-12-10: Claude's (`five_hour` and `seven_day`, each with `utilization` and `resets_at`) and ChatGPT's. Claude's meter needs Claude Code's command-line sign-in (`claude auth login`); signing in to the Claude desktop app doesn't write that Keychain item.
 
 Deferred:
 
