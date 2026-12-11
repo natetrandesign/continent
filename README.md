@@ -64,6 +64,7 @@ Two more shelf widgets, added in Settings like the others:
 Choose **Show floating player** from the Continent menu bar icon to keep album art and
 playback controls nearby. The player follows the same Music or Spotify track as the island.
 Drag the player to move it, or close it from the player or the menu.
+If Continent is already running, opening the app again also shows the player.
 
 Needs macOS 14+ and Swift 6 (the Command Line Tools are enough; Xcode is optional).
 

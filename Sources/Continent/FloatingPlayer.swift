@@ -18,6 +18,7 @@ final class FloatingPlayerController {
     var isVisible: Bool { panel?.isVisible == true }
 
     func show() {
+        guard !isVisible else { return }
         guard let screen = panel?.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
         let size = FloatingPlayerView.size

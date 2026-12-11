@@ -67,6 +67,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        if CommandLine.arguments.contains("--show-floating-player") {
+            floatingPlayer.show()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        floatingPlayer.show()
+        return false
     }
 
     @objc private func screensChanged() {
