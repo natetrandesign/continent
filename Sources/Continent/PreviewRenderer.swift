@@ -100,6 +100,10 @@ enum PreviewRenderer {
 
         // Direction B: the other sections and the colored heads-ups.
         try writeSections(notched, store: fullStore, to: output)
+        try write(notched, expanded: true, store: fullStore, activities: playing, nowPlaying: nowPlaying,
+                  page: .music, to: output.appendingPathComponent("18-notch-music.png"))
+        try write(notched, expanded: true, store: fullStore, page: .music,
+                  to: output.appendingPathComponent("19-notch-music-empty.png"))
     }
 
     private static func writeSections(_ layout: IslandLayout, store: TrayStore, to output: URL) throws {

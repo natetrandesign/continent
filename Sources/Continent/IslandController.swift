@@ -8,6 +8,7 @@ enum IslandPage: CaseIterable {
     case agents
     case murmur
     case shelf
+    case music
 }
 
 @MainActor

@@ -12,6 +12,7 @@ extension IslandPage {
         case .agents: "Agents"
         case .murmur: "Murmur"
         case .shelf: "Shelf"
+        case .music: "Music"
         }
     }
 
@@ -21,6 +22,7 @@ extension IslandPage {
         case .agents: "chart.bar"
         case .murmur: "waveform"
         case .shelf: "square.grid.2x2"
+        case .music: "music.note"
         }
     }
 
@@ -31,6 +33,7 @@ extension IslandPage {
         case .agents: IslandStyle.agentsHue
         case .murmur: IslandStyle.murmurHue
         case .shelf: IslandStyle.shelfHue
+        case .music: IslandStyle.musicHue
         }
     }
 }
@@ -106,14 +109,13 @@ struct IslandRail: View {
     let actions: IslandActions
 
     var body: some View {
+        // Five items fill the rail: 24 + 5 x 28 = 164 of 168 points.
         VStack(alignment: .leading, spacing: 0) {
             ForEach(IslandPage.allCases, id: \.self) { page in
                 RailItem(page: page, isSelected: model.page == page, accessory: accessory(for: page)) {
                     model.page = page
                 }
             }
-            Spacer(minLength: 0)
-            footer
         }
         // Level with the first row beside it: below the column labels.
         .padding(.top, IslandStyle.headerHeight + 4)
@@ -123,40 +125,13 @@ struct IslandRail: View {
 
     private func accessory(for page: IslandPage) -> RailItem.Accessory {
         switch page {
-        case .tray: store.items.isEmpty ? .none : .count(store.items.count)
-        case .shelf: .key("⌃⌥V")
-        case .agents, .murmur: .none
+        case .tray: return store.items.isEmpty ? .none : .count(store.items.count)
+        case .shelf: return .key("⌃⌥V")
+        case .agents, .murmur: return .none
+        case .music:
+            guard model.settings.showNowPlaying, let info = model.nowPlaying.current else { return .none }
+            return .player(info) { command in actions.media(command, info.source) }
         }
-    }
-
-    @ViewBuilder private var footer: some View {
-        if let info = model.nowPlaying.current {
-            MiniPlayer(info: info) { command in actions.media(command, info.source) }
-        } else {
-            switch model.page {
-            case .tray: footnote("Drop files anywhere.")
-            case .agents: AgentsUpdatedNote(feed: model.shelf.aiUsage)
-            case .murmur:
-                Button("Open full history") { MurmurHistoryWindow.shared.show(feed: model.shelf.murmur) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .underline()
-                    .foregroundStyle(Color(red: 0.76, green: 0.79, blue: 0.85))
-            case .shelf:
-                Button("Edit widgets", action: actions.openSettings)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .underline()
-                    .foregroundStyle(Color(red: 0.76, green: 0.79, blue: 0.85))
-            }
-        }
-    }
-
-    private func footnote(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(IslandStyle.secondaryText)
-            .lineLimit(1)
     }
 }
 
@@ -165,6 +140,8 @@ struct RailItem: View {
         case none
         case count(Int)
         case key(String)
+        /// Back, play or pause, and next, so music is one click from any section.
+        case player(NowPlayingInfo, send: (MediaController.Command) -> Void)
     }
 
     let page: IslandPage
@@ -174,69 +151,74 @@ struct RailItem: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: select) {
-            HStack(spacing: 8) {
-                Image(systemName: page.symbolName)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(page.hue)
-                    .frame(width: 16)
-                Text(page.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(isSelected ? IslandStyle.primaryText : IslandStyle.secondaryText)
-                Spacer(minLength: 4)
-                switch accessory {
-                case .none: EmptyView()
-                case .count(let count): MonoLabel("\(count)")
-                case .key(let key): KeyCap(text: key)
-                }
+        // Not a Button: the player controls inside it need their own clicks.
+        HStack(spacing: 8) {
+            icon.frame(width: 16)
+            Text(page.title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isSelected ? IslandStyle.primaryText : IslandStyle.secondaryText)
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: 0)
+            switch accessory {
+            case .none: EmptyView()
+            case .count(let count): MonoLabel("\(count)")
+            case .key(let key): KeyCap(text: key)
+            case .player(let info, let send): RailTransport(info: info, send: send)
             }
-            .padding(.horizontal, 8)
-            .frame(height: IslandStyle.rowHeight)
-            .background(
-                RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
-                    .fill(isSelected || hovering ? IslandStyle.rowFill : .clear)
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .padding(.horizontal, 8)
+        .frame(height: IslandStyle.rowHeight)
+        .background(
+            RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
+                .fill(isSelected || hovering ? IslandStyle.rowFill : .clear)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: select)
         .onHover { hovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(page.title)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, select)
+    }
+
+    /// The section's icon, or the album art while music plays.
+    @ViewBuilder private var icon: some View {
+        if case .player(let info, _) = accessory, info.artwork != nil {
+            Artwork(data: info.artwork, size: 16, cornerRadius: 3)
+        } else {
+            Image(systemName: page.symbolName)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(page.hue)
+        }
     }
 }
 
-/// The rail's footer while music plays: art, title, play or pause, next.
-struct MiniPlayer: View {
+/// Small back, play or pause, and next buttons for the Music rail item.
+private struct RailTransport: View {
     let info: NowPlayingInfo
     let send: (MediaController.Command) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            Artwork(data: info.artwork, size: 20, cornerRadius: 4)
-            Text(info.title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(IslandStyle.primaryText)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            control(info.isPlaying ? "pause.fill" : "play.fill", help: info.isPlaying ? "Pause" : "Play") {
-                send(.playPause)
-            }
-            control("forward.fill", help: "Next track") { send(.next) }
+        HStack(spacing: 0) {
+            control("backward.fill", "Previous track") { send(.previous) }
+            control(info.isPlaying ? "pause.fill" : "play.fill", info.isPlaying ? "Pause" : "Play") { send(.playPause) }
+            control("forward.fill", "Next track") { send(.next) }
         }
-        .padding(.leading, 8)
         .help("\(info.title) by \(info.artist)")
     }
 
-    private func control(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+    private func control(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(IslandStyle.primaryText)
-                .frame(width: 20, height: 20)
+                .frame(width: 18, height: 20)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -679,23 +661,20 @@ private struct AppOnlyRow: View {
     }
 }
 
-/// "Updated 2 min ago." under the rail on the Agents section.
+/// "Updated 2 min ago" in the strip beside the camera on the Agents section.
 struct AgentsUpdatedNote: View {
     let feed: AIUsageFeed
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            Text(text(now: context.date))
-                .font(.system(size: 11))
-                .foregroundStyle(IslandStyle.secondaryText)
-                .lineLimit(1)
+            MonoLabel(text(now: context.date))
         }
     }
 
     private func text(now: Date) -> String {
-        guard let updated = feed.lastUpdated else { return "Not updated yet." }
+        guard let updated = feed.lastUpdated else { return "Not updated yet" }
         let minutes = Int(now.timeIntervalSince(updated) / 60)
-        return minutes < 1 ? "Updated just now." : "Updated \(minutes) min ago."
+        return minutes < 1 ? "Updated just now" : "Updated \(minutes) min ago"
     }
 }
 
@@ -790,5 +769,77 @@ private struct DictationRow: View {
 
     static func time(_ date: Date) -> String {
         date.formatted(date: .omitted, time: .shortened)
+    }
+}
+
+// MARK: - Music
+
+/// The floating player's layout, sized up for the island: art, title and artist,
+/// then back, play or pause in a circle, and next.
+struct MusicSection: View {
+    let model: IslandModel
+    let actions: IslandActions
+
+    private static let artSize: CGFloat = 96
+
+    var body: some View {
+        HStack(spacing: 16) {
+            if model.settings.showNowPlaying, let track = model.nowPlaying.current {
+                Artwork(data: track.artwork, size: Self.artSize, cornerRadius: IslandStyle.tileRadius)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(track.title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(IslandStyle.primaryText)
+                        .lineLimit(2)
+                        .help(track.title)
+                    Text(track.artist.isEmpty ? track.source.displayName : track.artist)
+                        .font(.system(size: 13))
+                        .foregroundStyle(IslandStyle.secondaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 8) {
+                    control("backward.fill", label: "Previous track") { actions.media(.previous, track.source) }
+                    control(track.isPlaying ? "pause.fill" : "play.fill", label: track.isPlaying ? "Pause" : "Play",
+                            primary: true) { actions.media(.playPause, track.source) }
+                    control("forward.fill", label: "Next track") { actions.media(.next, track.source) }
+                }
+            } else {
+                Artwork(data: nil, size: Self.artSize, cornerRadius: IslandStyle.tileRadius)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.settings.showNowPlaying ? "Nothing playing" : "Now Playing is off")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(IslandStyle.primaryText)
+                    if model.settings.showNowPlaying {
+                        Text("Play something in Music or Spotify.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(IslandStyle.secondaryText)
+                    } else {
+                        Button("Open Settings", action: actions.openSettings)
+                            .buttonStyle(IslandPillButtonStyle())
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func control(_ symbol: String, label: String, primary: Bool = false,
+                         action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: primary ? 18 : 15, weight: .semibold))
+                .foregroundStyle(IslandStyle.primaryText)
+                .frame(width: 48, height: 48)
+                .background(primary ? IslandStyle.surfaceHover : .clear, in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
     }
 }

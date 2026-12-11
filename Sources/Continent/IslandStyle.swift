@@ -55,6 +55,7 @@ enum IslandStyle {
     static let agentsHue = Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 0xFF / 255)
     static let murmurHue = Color(red: 0xFF / 255, green: 0x9F / 255, blue: 0x0A / 255)
     static let shelfHue = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
+    static let musicHue = Color(red: 0xFF / 255, green: 0x37 / 255, blue: 0x5F / 255)
     static let claudeCoral = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
 
     static func color(for level: UsageLevel) -> Color {

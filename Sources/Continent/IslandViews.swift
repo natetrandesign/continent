@@ -100,6 +100,7 @@ struct TrayPanelView: View {
         case .agents: AgentsSection(feed: model.shelf.aiUsage, showError: actions.showError)
         case .murmur: MurmurSection(feed: model.shelf.murmur)
         case .shelf: ShelfView(settings: model.settings, services: model.shelf, actions: actions)
+        case .music: MusicSection(model: model, actions: actions)
         }
     }
 
@@ -107,7 +108,11 @@ struct TrayPanelView: View {
     /// Right of it: the section's other action, the shortcut that opens the island, settings.
     private var band: some View {
         HStack(spacing: 8) {
-            MonoLabel(summary)
+            if model.page == .agents {
+                AgentsUpdatedNote(feed: model.shelf.aiUsage)
+            } else {
+                MonoLabel(summary)
+            }
             if model.page == .tray && !store.items.isEmpty {
                 BandButton(title: "Clear", help: "Remove every file from the tray. Files on disk are not touched.") {
                     store.clear()
@@ -120,7 +125,13 @@ struct TrayPanelView: View {
             case .agents:
                 IslandIconButton(systemName: "arrow.clockwise", help: "Refresh now. Refreshes on its own every 5 minutes.",
                                  action: model.shelf.aiUsage.refresh)
-            case .murmur, .shelf:
+            case .murmur:
+                BandButton(title: "History", help: "Open the full history to search and copy") {
+                    MurmurHistoryWindow.shared.show(feed: model.shelf.murmur)
+                }
+            case .shelf:
+                BandButton(title: "Edit", help: "Choose the shelf's widgets in Settings", action: actions.openSettings)
+            case .music:
                 EmptyView()
             }
             KeyCap(text: "⌃⌥V")
@@ -137,13 +148,16 @@ struct TrayPanelView: View {
             let count = store.items.count
             return count == 0 ? "Tray empty" : (count == 1 ? "1 file" : "\(count) files")
         case .agents:
-            return "Plan limits"
+            return "Plan limits"  // shown as "Updated N min ago" instead
         case .murmur:
             guard let count = model.shelf.murmur.totalCount else { return "Dictations" }
             return count == 1 ? "1 dictation" : "\(count) dictations"
         case .shelf:
             let count = model.settings.shelf.widgets.count
             return count == 1 ? "1 widget" : "\(count) widgets"
+        case .music:
+            guard model.settings.showNowPlaying, let track = model.nowPlaying.current else { return "Nothing playing" }
+            return track.isPlaying ? "Now playing" : "Paused"
         }
     }
 }
