@@ -17,6 +17,7 @@ enum ClaudeHookSetup {
     /// Returns an error message, or nil when done or cancelled.
     static func install() -> String? {
         guard let executable else { return "Couldn't find Continent's own executable." }
+        if let reason = ClaudeHookInstaller.refusalReason(executable: executable) { return reason }
         let command = ClaudeHookInstaller.command(executable: executable)
         let events = (ClaudeHookInstaller.toolEvents + ClaudeHookInstaller.otherEvents).joined(separator: ", ")
         let alert = NSAlert()

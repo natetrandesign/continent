@@ -263,6 +263,20 @@ public enum ClaudeHookInstaller {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")
     }
 
+    /// Why hooks shouldn't point at this copy of Continent, or nil when they can. Claude Code
+    /// runs the hook on every tool call, so it must be a copy that only changes when the user
+    /// installs it: one in an Applications folder, never a build folder a rebuild replaces.
+    public static func refusalReason(executable: String, home: String = NSHomeDirectory()) -> String? {
+        let path = (executable as NSString).standardizingPath
+        let allowed = ["/Applications/", (home as NSString).appendingPathComponent("Applications") + "/"]
+        if path.contains("/build/") || path.contains("/.build/") || !allowed.contains(where: path.hasPrefix) {
+            return "Move Continent.app to your Applications folder and open it from there, then add the hooks. "
+                + "Claude Code runs the hook on every tool call, so it shouldn't point at a copy that a rebuild "
+                + "or another app can replace (this one is at \(path))."
+        }
+        return nil
+    }
+
     public static func command(executable: String) -> String {
         "'\(executable.replacingOccurrences(of: "'", with: "'\\''"))' \(marker)"
     }

@@ -160,8 +160,14 @@ struct MessagesSection: View {
             if !settings.hideMessageText,
                let code = feed.thread.last(where: { !$0.isFromMe }).flatMap({ VerificationCode.find(in: $0.displayText) }) {
                 Button("Copy code \(code)") {
+                    // Marked concealed and transient so clipboard histories, Continent's own
+                    // included, don't keep the code.
+                    let item = NSPasteboardItem()
+                    item.setString(code, forType: .string)
+                    item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+                    item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(code, forType: .string)
+                    NSPasteboard.general.writeObjects([item])
                 }
                 .buttonStyle(IslandTextButtonStyle())
             }

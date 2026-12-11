@@ -286,3 +286,22 @@ struct ForecastTests {
         #expect(decoded == report)
     }
 }
+
+@Suite struct HookPathTests {
+    @Test func refusesBuildFolders() {
+        let home = "/Users/me"
+        #expect(ClaudeHookInstaller.refusalReason(
+            executable: "/Users/me/Developer/continent/build/Continent.app/Contents/MacOS/Continent", home: home) != nil)
+        #expect(ClaudeHookInstaller.refusalReason(
+            executable: "/Users/me/Developer/continent/.build/debug/Continent", home: home) != nil)
+        #expect(ClaudeHookInstaller.refusalReason(
+            executable: "/Applications/../Users/me/Downloads/Continent.app/Contents/MacOS/Continent", home: home) != nil)
+    }
+
+    @Test func allowsApplicationsFolders() {
+        #expect(ClaudeHookInstaller.refusalReason(
+            executable: "/Applications/Continent.app/Contents/MacOS/Continent", home: "/Users/me") == nil)
+        #expect(ClaudeHookInstaller.refusalReason(
+            executable: "/Users/me/Applications/Continent.app/Contents/MacOS/Continent", home: "/Users/me") == nil)
+    }
+}

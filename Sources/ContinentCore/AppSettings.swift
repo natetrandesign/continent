@@ -162,7 +162,8 @@ public final class AppSettings {
         weatherRefreshMinutes = defaults.object(forKey: Keys.weatherRefreshMinutes) as? Int ?? 30
         showHeadphones = defaults.object(forKey: Keys.showHeadphones) as? Bool ?? true
         showMessages = defaults.object(forKey: Keys.showMessages) as? Bool ?? false
-        hideMessageText = defaults.object(forKey: Keys.hideMessageText) as? Bool ?? false
+        // On by default: a heads-up can land mid screen share, and macOS gives no reliable way to tell.
+        hideMessageText = defaults.object(forKey: Keys.hideMessageText) as? Bool ?? true
         mutedChats = defaults.stringArray(forKey: Keys.mutedChats) ?? []
         showAgents = defaults.object(forKey: Keys.showAgents) as? Bool ?? true
         notesFolder = defaults.string(forKey: Keys.notesFolder).map { URL(fileURLWithPath: $0, isDirectory: true) }

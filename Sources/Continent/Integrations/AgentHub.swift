@@ -69,6 +69,27 @@ enum AgentHookClient {
     }
 }
 
+/// Counts connections being read, across the listener queue and the readers.
+private final class ConnectionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var open = 0
+    let limit: Int
+
+    init(limit: Int) { self.limit = limit }
+
+    func enter() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard open < limit else { return false }
+        open += 1
+        return true
+    }
+
+    func leave() {
+        lock.lock(); defer { lock.unlock() }
+        open -= 1
+    }
+}
+
 /// Listens for hook events, keeps the session list, and holds permission requests until they're
 /// answered in the island or time out (then Claude Code asks in the terminal as usual).
 @MainActor
@@ -89,6 +110,12 @@ final class AgentHub {
 
     /// Approve and Deny ignore clicks this soon after a request appears.
     static let settleDelay: TimeInterval = 0.6
+    /// Any process running as this user can connect, so a flood of connections or huge
+    /// messages is refused rather than read.
+    static let maximumConnections = 16
+    nonisolated static let maximumMessageBytes = 256 * 1024
+    /// More waiting approvals than this go straight back to the terminal.
+    static let maximumPending = 8
     static let approvalTimeout: TimeInterval = TimeInterval(ClaudeHookInstaller.permissionTimeout)
 
     var isRunning: Bool { listenSource != nil }
@@ -127,11 +154,24 @@ final class AgentHub {
         }
         listenFD = fd
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        let gate = ConnectionGate(limit: Self.maximumConnections)
         source.setEventHandler { [weak self] in
             let client = accept(fd, nil, nil)
             guard client >= 0 else { return }
+            guard gate.enter() else {
+                close(client)
+                return
+            }
             Self.readMessage(client) { data in
-                Task { @MainActor in self?.received(data, from: client) }
+                gate.leave()
+                Task { @MainActor in
+                    guard let data else {
+                        close(client)
+                        self?.errorMessage = "Ignored a Claude Code hook message over \(Self.maximumMessageBytes / 1024) KB."
+                        return
+                    }
+                    self?.received(data, from: client)
+                }
             }
         }
         source.setCancelHandler {
@@ -161,17 +201,22 @@ final class AgentHub {
         activities.dismiss(.agentRunning)
     }
 
-    /// Reads until the hook command closes its side. Off the main thread.
-    nonisolated private static func readMessage(_ fd: Int32, then deliver: @escaping @Sendable (Data) -> Void) {
+    /// Reads until the hook command closes its side. Off the main thread. Delivers nil for a
+    /// message over the size limit.
+    nonisolated private static func readMessage(_ fd: Int32, then deliver: @escaping @Sendable (Data?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             var timeout = timeval(tv_sec: 5, tv_usec: 0)
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
             var data = Data()
             var buffer = [UInt8](repeating: 0, count: 16_384)
-            while data.count < 4_000_000 {
+            while true {
                 let count = read(fd, &buffer, buffer.count)
                 if count <= 0 { break }
                 data.append(buffer, count: count)
+                if data.count > maximumMessageBytes {
+                    deliver(nil)
+                    return
+                }
             }
             deliver(data)
         }
@@ -187,7 +232,10 @@ final class AgentHub {
             return
         }
         tracker.apply(event, at: Date())
-        if event.eventName == "PermissionRequest" {
+        if event.eventName == "PermissionRequest" && pending.count >= Self.maximumPending {
+            // Too many waiting: let Claude Code ask in the terminal.
+            close(client)
+        } else if event.eventName == "PermissionRequest" {
             let request = AgentApprovalRequest(
                 id: UUID().uuidString, sessionID: event.sessionID, agent: "Claude Code",
                 project: event.project, toolName: event.toolName ?? "a tool", detail: event.toolDetail
