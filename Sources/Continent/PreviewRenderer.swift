@@ -64,6 +64,17 @@ enum PreviewRenderer {
         playing.post(.nowPlaying(track))
         let nowPlaying = NowPlayingStore()
         nowPlaying.current = track
+        let playerSettings = AppSettings(defaults: try scratchDefaults())
+        try save(
+            FloatingPlayerView(store: nowPlaying, settings: playerSettings, send: { _, _ in },
+                               openSettings: {}, close: {}),
+            to: output.appendingPathComponent("floating-player-playing.png")
+        )
+        try save(
+            FloatingPlayerView(store: NowPlayingStore(), settings: playerSettings, send: { _, _ in },
+                               openSettings: {}, close: {}),
+            to: output.appendingPathComponent("floating-player-empty.png")
+        )
 
         try write(notched, expanded: false, store: emptyStore, activities: playing, nowPlaying: nowPlaying,
                   to: output.appendingPathComponent("6-notch-now-playing.png"))

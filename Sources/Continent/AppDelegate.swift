@@ -3,7 +3,7 @@ import ContinentCore
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let store = TrayStore()
     private let settings = AppSettings()
     private let activities = ActivityCenter()
@@ -14,6 +14,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var trackedFolders: TrackedFolders!
     private var statusItem: NSStatusItem!
     private var settingsWindow: SettingsWindowController!
+    private lazy var floatingPlayer = FloatingPlayerController(
+        store: nowPlaying, settings: settings, openSettings: { [weak self] in self?.showSettings() }
+    )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.make()
@@ -68,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func screensChanged() {
         islands.rebuild()
+        floatingPlayer.restoreVisiblePosition()
     }
 
     private func setUpStatusItem() {
@@ -85,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let shelfItem = item("Show shelf", #selector(showShelf), key: "v")
         shelfItem.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(shelfItem)
+        menu.addItem(item("Show floating player", #selector(toggleFloatingPlayer)))
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Clear tray", #selector(clearTray)))
@@ -109,6 +114,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showShelf() {
         show(.shelf)
+    }
+
+    @objc private func toggleFloatingPlayer() {
+        if floatingPlayer.isVisible {
+            floatingPlayer.hide()
+        } else {
+            floatingPlayer.show()
+        }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(toggleFloatingPlayer) {
+            menuItem.title = floatingPlayer.isVisible ? "Hide floating player" : "Show floating player"
+        }
+        return true
     }
 
     private func show(_ page: IslandPage) {
