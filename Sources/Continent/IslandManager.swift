@@ -124,5 +124,7 @@ final class IslandManager {
             return
         }
         controllers.forEach { $0.handle(pointerEvent, at: point) }
+        // A heads-up stays while the pointer rests on any island.
+        activities.hold(controllers.contains { $0.isPointerOver(point) })
     }
 }

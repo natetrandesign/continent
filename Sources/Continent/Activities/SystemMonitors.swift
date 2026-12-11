@@ -201,9 +201,14 @@ final class FolderWatcher {
     let folder: URL
     private let onArrival: ([DirectoryEntry]) -> Void
     private let reportError: (String) -> Void
+    /// Set for Downloads: reports partial browser files as they grow, and nil when none are left.
+    var onProgress: ((DownloadProgress?) -> Void)?
     private var detector: DownloadDetector?
     private var source: DispatchSourceFileSystemObject?
     private var pendingScan: DispatchWorkItem?
+    private var progressTimer: Timer?
+    private var progressTracker = DownloadProgressTracker()
+    private var partialNames: [String] = []
 
     var isRunning: Bool { source != nil }
     private var name: String { "the \(folder.lastPathComponent) folder" }
@@ -241,6 +246,9 @@ final class FolderWatcher {
         source?.cancel()
         source = nil
         detector = nil
+        progressTimer?.invalidate()
+        progressTimer = nil
+        partialNames = []
     }
 
     /// Browsers and copies touch the folder many times per file. Wait for it to settle.
@@ -254,12 +262,59 @@ final class FolderWatcher {
     private func scan() {
         guard var detector else { return }
         do {
-            let arrived = detector.update(try listFolder())
+            let entries = try listFolder()
+            let arrived = detector.update(entries)
             self.detector = detector
             if !arrived.isEmpty { onArrival(arrived) }
+            if onProgress != nil {
+                partialNames = entries.map(\.name).filter { !$0.hasPrefix(".") && DownloadDetector.isPartial($0) }
+                measureProgress()
+            }
         } catch {
             reportError("Can't read \(name): \(error.localizedDescription)")
         }
+    }
+
+    /// Partial files grow without changing the folder itself, so they're measured once a second.
+    private func measureProgress() {
+        let samples = partialNames.compactMap { Self.sample(folder.appendingPathComponent($0)) }
+        let progress = progressTracker.update(samples, at: Date())
+        onProgress?(progress)
+        if progress == nil {
+            progressTimer?.invalidate()
+            progressTimer = nil
+        } else if progressTimer == nil {
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.measureProgress() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            progressTimer = timer
+        }
+    }
+
+    /// Size so far, and the total when the browser records it. Safari's ".download" bundle keeps
+    /// both in its Info.plist; Chrome and Firefox partial files carry no total.
+    static func sample(_ url: URL) -> PartialSample? {
+        let fm = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return nil }
+        var bytes: Int64 = 0
+        var total: Int64?
+        if isDirectory.boolValue {
+            let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
+            while let item = enumerator?.nextObject() as? URL {
+                bytes += Int64((try? item.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            }
+            if let info = NSDictionary(contentsOf: url.appendingPathComponent("Info.plist")) {
+                if let soFar = (info["DownloadEntryProgressBytesSoFar"] as? NSNumber)?.int64Value { bytes = soFar }
+                if let expected = (info["DownloadEntryProgressTotalToLoad"] as? NSNumber)?.int64Value, expected > 0 {
+                    total = expected
+                }
+            }
+        } else {
+            bytes = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+        return PartialSample(name: url.lastPathComponent, bytesSoFar: bytes, totalBytes: total)
     }
 
     private func listFolder() throws -> [DirectoryEntry] {
@@ -286,6 +341,8 @@ final class ActivityMonitors {
     static let batteryLowDuration: TimeInterval = 6
     static let chargingDuration: TimeInterval = 3
     static let downloadDuration: TimeInterval = 4
+    static let fullDuration: TimeInterval = 3
+    static let headphonesDuration: TimeInterval = 3
 
     private let settings: AppSettings
     private let activities: ActivityCenter
@@ -293,6 +350,7 @@ final class ActivityMonitors {
     private var volumeMonitor: VolumeMonitor!
     private var batteryMonitor: BatteryMonitor!
     private var downloadsMonitor: FolderWatcher!
+    private var headphoneMonitor: HeadphoneMonitor!
 
     init(
         settings: AppSettings,
@@ -312,6 +370,8 @@ final class ActivityMonitors {
                 self?.activities.post(.batteryLow(percent: percent), duration: Self.batteryLowDuration)
             case .pluggedIn(let percent):
                 self?.activities.post(.charging(percent: percent), duration: Self.chargingDuration)
+            case .full:
+                self?.activities.post(.batteryFull, duration: Self.fullDuration)
             }
         }, reportError: reportError)
         let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
@@ -324,6 +384,18 @@ final class ActivityMonitors {
                 duration: Self.downloadDuration
             )
         }, reportError: reportError)
+        downloadsMonitor.onProgress = { [weak self] progress in
+            guard let self else { return }
+            if let progress {
+                self.activities.post(.downloadProgress(progress))
+            } else if case .downloadProgress = self.activities.content(of: .download) {
+                // Partial files gone with no finished file: cancelled or failed.
+                self.activities.dismiss(.download)
+            }
+        }
+        headphoneMonitor = HeadphoneMonitor(onConnect: { [weak self] battery, isLow in
+            self?.activities.post(.headphones(battery), duration: isLow ? Self.batteryLowDuration : Self.headphonesDuration)
+        }, reportError: reportError)
     }
 
     func apply() {
@@ -331,6 +403,8 @@ final class ActivityMonitors {
         toggle(settings.showVolume, start: volumeMonitor.start, stop: volumeMonitor.stop, running: volumeMonitor.isRunning)
         toggle(settings.showBattery, start: batteryMonitor.start, stop: batteryMonitor.stop, running: batteryMonitor.isRunning)
         toggle(settings.showDownloads, start: downloadsMonitor.start, stop: downloadsMonitor.stop, running: downloadsMonitor.isRunning)
+        toggle(settings.showHeadphones, start: headphoneMonitor.start, stop: headphoneMonitor.stop, running: headphoneMonitor.isRunning)
+        if !settings.showHeadphones { activities.dismiss(.headphones) }
         if !settings.showVolume { activities.dismiss(.volume) }
         if !settings.showBattery { activities.dismiss(.battery) }
         if !settings.showDownloads { activities.dismiss(.download) }

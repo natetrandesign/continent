@@ -308,6 +308,8 @@ final class WeatherFeed {
     private(set) var report: WeatherReport?
     private(set) var errorMessage: String?
     private(set) var isLoading = false
+    /// True while showing the last saved forecast because a refresh failed.
+    private(set) var isStale = false
 
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var timer: Timer?
@@ -315,6 +317,9 @@ final class WeatherFeed {
 
     init(settings: AppSettings) {
         self.settings = settings
+        // Shown until the first refresh, and if it fails (offline at launch).
+        report = settings.weatherCache
+        isStale = report != nil
     }
 
     func setActive(_ active: Bool) {
@@ -347,9 +352,13 @@ final class WeatherFeed {
             defer { isLoading = false }
             do {
                 let data = try await Self.fetch(url)
-                report = try OpenMeteo.parseForecast(data, fetchedAt: .now)
+                let fresh = try OpenMeteo.parseForecast(data, fetchedAt: .now)
+                report = fresh
+                settings.weatherCache = fresh
+                isStale = false
                 errorMessage = nil
             } catch {
+                isStale = report != nil
                 errorMessage = "Couldn't get the weather: \(error.localizedDescription)"
             }
         }
@@ -491,11 +500,18 @@ final class ShelfServices {
     let stayAwake = StayAwake()
     let aiUsage = AIUsageFeed()
     let murmur = MurmurFeed()
+    let notes: NotesFeed
+    let batteries = BatteriesFeed()
+    let messages: MessagesFeed
+    let agents: AgentHub
     private let settings: AppSettings
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, activities: ActivityCenter) {
         self.settings = settings
         weather = WeatherFeed(settings: settings)
+        notes = NotesFeed(settings: settings)
+        messages = MessagesFeed(settings: settings, activities: activities)
+        agents = AgentHub(activities: activities)
     }
 
     /// Call after the shelf layout or a widget setting changes.
@@ -509,5 +525,10 @@ final class ShelfServices {
         if !shelf.contains(.stayAwake) { stayAwake.turnOff() }
         aiUsage.setActive(true)
         murmur.setActive(true)
+        // Notes are also reachable from the menu bar, so their feed always runs.
+        notes.setActive(true)
+        batteries.setActive(shelf.contains(.batteries))
+        messages.setActive(settings.showMessages)
+        agents.setActive(settings.showAgents)
     }
 }

@@ -10,6 +10,8 @@ public enum ShelfWidget: String, CaseIterable, Codable, Sendable, Identifiable {
     case stayAwake
     case aiUsage
     case murmur
+    case notes
+    case batteries
 
     public var id: String { rawValue }
 
@@ -23,6 +25,8 @@ public enum ShelfWidget: String, CaseIterable, Codable, Sendable, Identifiable {
         case .stayAwake: "Stay awake"
         case .aiUsage: "AI usage"
         case .murmur: "Murmur"
+        case .notes: "Notes"
+        case .batteries: "Batteries"
         }
     }
 
@@ -36,6 +40,8 @@ public enum ShelfWidget: String, CaseIterable, Codable, Sendable, Identifiable {
         case .stayAwake: "cup.and.saucer"
         case .aiUsage: "gauge.medium"
         case .murmur: "waveform"
+        case .notes: "note.text"
+        case .batteries: "battery.75percent"
         }
     }
 }

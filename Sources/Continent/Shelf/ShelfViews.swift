@@ -52,6 +52,8 @@ struct ShelfView: View {
         case .stayAwake: StayAwakeCard(stayAwake: services.stayAwake)
         case .aiUsage: AIUsageCard(feed: services.aiUsage)
         case .murmur: MurmurCard(feed: services.murmur)
+        case .notes: NotesCard(feed: services.notes, openNotes: { actions.showPage(.notes) })
+        case .batteries: BatteriesCard(feed: services.batteries)
         }
     }
 }
@@ -249,11 +251,17 @@ struct WeatherCard: View {
     let feed: WeatherFeed
     let settings: AppSettings
     let openSettings: () -> Void
+    @State private var showDays = false
 
     var body: some View {
-        ShelfCard(title: settings.weatherPlace?.name ?? "Weather") {
+        ShelfCard(title: settings.weatherPlace?.name ?? "Weather", width: feed.report == nil ? 170 : 380) {
             if feed.isLoading {
                 ProgressView().controlSize(.small)
+            }
+            if feed.report != nil {
+                Button(showDays ? "Hours" : "Days") { showDays.toggle() }
+                    .buttonStyle(IslandTextButtonStyle())
+                    .help(showDays ? "Show the next 12 hours" : "Show the next five days")
             }
         } content: {
             if settings.weatherPlace == nil {
@@ -261,21 +269,30 @@ struct WeatherCard: View {
                 Button("Choose a city", action: openSettings)
                     .buttonStyle(IslandPillButtonStyle())
             } else if let report = feed.report {
-                HStack(alignment: .center, spacing: 10) {
-                    Image(systemName: report.condition.symbolName)
-                        .font(.system(size: 26))
-                        .symbolRenderingMode(.multicolor)
-                        .foregroundStyle(IslandStyle.primaryText)
-                    Text("\(Int(report.temperature.rounded()))°")
-                        .font(.system(size: 30, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(IslandStyle.primaryText)
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Image(systemName: report.condition.symbolName)
+                                .font(.system(size: 20))
+                                .symbolRenderingMode(.multicolor)
+                                .foregroundStyle(IslandStyle.primaryText)
+                            Text("\(Int(report.temperature.rounded()))°")
+                                .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(IslandStyle.primaryText)
+                        }
+                        Text(report.condition.label)
+                            .font(.system(size: 11))
+                            .foregroundStyle(IslandStyle.primaryText)
+                            .lineLimit(1)
+                        Note("H \(Int(report.high.rounded()))°  L \(Int(report.low.rounded()))°")
+                    }
+                    .frame(width: 96, alignment: .leading)
+                    if showDays { days(report) } else { hours(report) }
                 }
-                Text(report.condition.label)
-                    .font(.system(size: 12))
-                    .foregroundStyle(IslandStyle.primaryText)
-                Note("H \(Int(report.high.rounded()))°  L \(Int(report.low.rounded()))°")
-                if let error = feed.errorMessage {
-                    Note(error, color: IslandStyle.danger)
+                .opacity(feed.isStale ? 0.55 : 1)
+                if feed.isStale {
+                    Note("Offline. Updated \(report.fetchedAt.formatted(date: .omitted, time: .shortened)).")
+                        .help(feed.errorMessage ?? "")
                 }
             } else if let error = feed.errorMessage {
                 Note(error, color: IslandStyle.danger)
@@ -285,6 +302,172 @@ struct WeatherCard: View {
                 Note("Loading the forecast…")
             }
         }
+    }
+
+    /// Every other hour across the next 12, so six columns fit.
+    private func hours(_ report: WeatherReport) -> some View {
+        let picks = report.hours.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
+        return HStack(spacing: 0) {
+            ForEach(picks, id: \.time) { hour in
+                column(top: hour.time.formatted(.dateTime.hour()), symbol: hour.condition.symbolName,
+                       bottom: "\(Int(hour.temperature.rounded()))°")
+            }
+        }
+    }
+
+    private func days(_ report: WeatherReport) -> some View {
+        HStack(spacing: 0) {
+            ForEach(report.days, id: \.date) { day in
+                column(top: day.date.formatted(.dateTime.weekday(.abbreviated)), symbol: day.condition.symbolName,
+                       bottom: "\(Int(day.high.rounded()))° \(Int(day.low.rounded()))°")
+            }
+        }
+    }
+
+    private func column(top: String, symbol: String, bottom: String) -> some View {
+        VStack(spacing: 4) {
+            Text(top)
+                .font(.system(size: 10))
+                .foregroundStyle(IslandStyle.secondaryText)
+                .lineLimit(1)
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .symbolRenderingMode(.multicolor)
+                .foregroundStyle(IslandStyle.primaryText)
+                .frame(height: 16)
+            Text(bottom)
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(IslandStyle.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Notes
+
+struct NotesCard: View {
+    let feed: NotesFeed
+    let openNotes: () -> Void
+
+    var body: some View {
+        ShelfCard(title: "Notes", width: 200) {
+            Button {
+                feed.newNote()
+                openNotes()
+            } label: {
+                Image(systemName: "square.and.pencil").font(.system(size: 11, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(IslandStyle.secondaryText)
+            .help("New note")
+        } content: {
+            if let error = feed.errorMessage {
+                Note(error, color: IslandStyle.danger)
+            } else if let latest = feed.notes.first {
+                Button {
+                    feed.open(latest.url)
+                    openNotes()
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(latest.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(IslandStyle.primaryText)
+                            .lineLimit(1)
+                        Text(latest.preview.isEmpty ? "No more text" : latest.preview)
+                            .font(.system(size: 11))
+                            .foregroundStyle(IslandStyle.secondaryText)
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open this note")
+                if feed.notes.count > 1 {
+                    Button("All notes (\(feed.notes.count))", action: openNotes)
+                        .buttonStyle(IslandTextButtonStyle())
+                }
+            } else {
+                Note("Jot something down. Notes are Markdown files.")
+                Button("New note") {
+                    feed.newNote()
+                    openNotes()
+                }
+                .buttonStyle(IslandPillButtonStyle())
+            }
+        }
+    }
+}
+
+// MARK: - Batteries
+
+struct BatteriesCard: View {
+    let feed: BatteriesFeed
+
+    var body: some View {
+        ShelfCard(title: "Batteries", width: 300) {
+            Button(action: BatteriesFeed.openBatterySettings) {
+                Image(systemName: "gearshape").font(.system(size: 10, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(IslandStyle.secondaryText)
+            .help("Battery settings, including Low Power Mode")
+        } content: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let mac = feed.mac {
+                    HStack(spacing: 6) {
+                        Image(systemName: mac.isCharging ? "battery.100percent.bolt" : "laptopcomputer")
+                            .font(.system(size: 12))
+                            .foregroundStyle(mac.percent <= 20 && mac.onBattery ? IslandStyle.danger : IslandStyle.primaryText)
+                            .frame(width: 20)
+                        Text("Mac")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(IslandStyle.primaryText)
+                        Spacer(minLength: 4)
+                        Text(macDetail(mac))
+                            .font(.system(size: 11))
+                            .foregroundStyle(IslandStyle.secondaryText)
+                            .lineLimit(1)
+                        Text("\(mac.percent)%")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(IslandStyle.primaryText)
+                    }
+                    .help(mac.lowPowerMode ? "Low Power Mode is on." : "Low Power Mode is off.")
+                }
+                ForEach(feed.headphones.prefix(2), id: \.name) { battery in
+                    HStack(spacing: 6) {
+                        Image(systemName: battery.model.symbolName)
+                            .font(.system(size: 12))
+                            .foregroundStyle(IslandStyle.primaryText)
+                            .frame(width: 20)
+                        Text(battery.name)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(IslandStyle.primaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        HeadphoneLevels(battery: battery)
+                    }
+                }
+                if feed.mac == nil && feed.headphones.isEmpty {
+                    Note(feed.errorMessage ?? "No batteries to show. Connect headphones to see theirs.",
+                         color: feed.errorMessage == nil ? IslandStyle.secondaryText : IslandStyle.danger)
+                }
+            }
+        }
+    }
+
+    private func macDetail(_ mac: MacBatteryStatus) -> String {
+        var parts: [String] = []
+        if mac.lowPowerMode { parts.append("Low Power") }
+        if let minutes = mac.minutesLeft {
+            let time = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+            parts.append(mac.isCharging ? "\(time) to full" : "\(time) left")
+        } else if !mac.onBattery {
+            parts.append(mac.isCharging ? "Charging" : "Power adapter")
+        }
+        return parts.joined(separator: ", ")
     }
 }
 

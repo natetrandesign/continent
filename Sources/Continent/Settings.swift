@@ -94,6 +94,8 @@ struct SettingsView: View {
     @State private var loginError: String?
     @State private var pinError: String?
     @State private var trackError: String?
+    @State private var hooksInstalled = ClaudeHookSetup.isInstalled()
+    @State private var hookError: String?
 
     var body: some View {
         Form {
@@ -137,12 +139,71 @@ struct SettingsView: View {
                     .onChange(of: settings.showVolume) { onActivitiesChanged() }
                 Toggle("Low battery and charging", isOn: $settings.showBattery)
                     .onChange(of: settings.showBattery) { onActivitiesChanged() }
-                Toggle("Finished downloads", isOn: $settings.showDownloads)
+                Toggle("Downloads, with progress", isOn: $settings.showDownloads)
                     .onChange(of: settings.showDownloads) { onActivitiesChanged() }
+                Toggle("Headphones connecting, with battery", isOn: $settings.showHeadphones)
+                    .onChange(of: settings.showHeadphones) { onActivitiesChanged() }
             } header: {
                 Text("Live activities")
             } footer: {
-                Text("macOS asks once for permission to control Music and Spotify, and to read your Downloads folder.")
+                Text("macOS asks once for permission to control Music and Spotify, to read your Downloads folder, and to use Bluetooth.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Show new messages", isOn: $settings.showMessages)
+                    .onChange(of: settings.showMessages) { shelf.apply() }
+                if settings.showMessages {
+                    Toggle("Hide message text", isOn: $settings.hideMessageText)
+                    if let error = shelf.messages.errorMessage {
+                        Text(error).foregroundStyle(.red).font(.callout)
+                    }
+                    HStack {
+                        Button("Open Full Disk Access", action: MessagesFeed.openFullDiskAccessSettings)
+                        if !settings.mutedChats.isEmpty {
+                            Button("Unmute \(settings.mutedChats.count) muted chat\(settings.mutedChats.count == 1 ? "" : "s")") {
+                                settings.mutedChats = []
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Messages")
+            } footer: {
+                Text("Continent reads the Messages database on this Mac, read-only, which needs Full Disk Access for Continent. Message text is kept in memory only and never leaves this Mac. Replies are sent through the Messages app, which macOS asks you to allow once.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Show Claude Code sessions", isOn: $settings.showAgents)
+                    .onChange(of: settings.showAgents) { shelf.apply() }
+                if let error = shelf.agents.errorMessage {
+                    Text(error).foregroundStyle(.red).font(.callout)
+                }
+                HStack {
+                    if hooksInstalled {
+                        Text("Hooks are installed.")
+                        Spacer()
+                        Button("Remove Hooks") {
+                            hookError = ClaudeHookSetup.remove()
+                            hooksInstalled = ClaudeHookSetup.isInstalled()
+                        }
+                    } else {
+                        Text("Hooks aren't installed.")
+                        Spacer()
+                        Button("Add Hooks…") {
+                            hookError = ClaudeHookSetup.install()
+                            hooksInstalled = ClaudeHookSetup.isInstalled()
+                        }
+                    }
+                }
+                if let hookError {
+                    Text(hookError).foregroundStyle(.red).font(.callout)
+                }
+            } header: {
+                Text("Coding agents")
+            } footer: {
+                Text("Hooks let Claude Code tell Continent what it's doing and ask for approval in the island. Unanswered approvals go back to the terminal after a minute.")
                     .foregroundStyle(.secondary)
             }
 

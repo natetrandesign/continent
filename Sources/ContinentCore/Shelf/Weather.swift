@@ -27,15 +27,37 @@ public enum TemperatureUnit: String, CaseIterable, Codable, Sendable {
     }
 }
 
-public struct WeatherReport: Equatable, Sendable {
+public struct WeatherReport: Equatable, Codable, Sendable {
     public var temperature: Double
     public var high: Double
     public var low: Double
     public var code: Int
     public var isDay: Bool
     public var fetchedAt: Date
+    /// The next 12 hours, starting with the current hour.
+    public var hours: [HourForecast] = []
+    /// Today and the next days, up to five.
+    public var days: [DayForecast] = []
 
     public var condition: WeatherCondition { WeatherCondition(code: code, isDay: isDay) }
+}
+
+public struct HourForecast: Equatable, Codable, Sendable {
+    public var time: Date
+    public var temperature: Double
+    public var code: Int
+    public var isDay: Bool
+
+    public var condition: WeatherCondition { WeatherCondition(code: code, isDay: isDay) }
+}
+
+public struct DayForecast: Equatable, Codable, Sendable {
+    public var date: Date
+    public var high: Double
+    public var low: Double
+    public var code: Int
+
+    public var condition: WeatherCondition { WeatherCondition(code: code, isDay: true) }
 }
 
 /// What a WMO weather code means, in words and as an SF Symbol.
@@ -95,10 +117,12 @@ public enum OpenMeteo {
             URLQueryItem(name: "latitude", value: String(format: "%.2f", place.latitude)),
             URLQueryItem(name: "longitude", value: String(format: "%.2f", place.longitude)),
             URLQueryItem(name: "current", value: "temperature_2m,weather_code,is_day"),
-            URLQueryItem(name: "daily", value: "temperature_2m_max,temperature_2m_min"),
+            URLQueryItem(name: "hourly", value: "temperature_2m,weather_code,is_day"),
+            URLQueryItem(name: "daily", value: "temperature_2m_max,temperature_2m_min,weather_code"),
             URLQueryItem(name: "temperature_unit", value: unit.rawValue),
             URLQueryItem(name: "timezone", value: "auto"),
-            URLQueryItem(name: "forecast_days", value: "1"),
+            // Two days of hours covers "the next 12" late in the evening.
+            URLQueryItem(name: "forecast_days", value: "5"),
         ]
         return components.url!
     }
@@ -124,30 +148,80 @@ public enum OpenMeteo {
     public static func parseForecast(_ data: Data, fetchedAt: Date) throws -> WeatherReport {
         struct Response: Decodable {
             struct Current: Decodable {
+                let time: String?
                 let temperature_2m: Double
                 let weather_code: Int
                 let is_day: Int
             }
+            struct Hourly: Decodable {
+                let time: [String]
+                let temperature_2m: [Double?]
+                let weather_code: [Int?]
+                let is_day: [Int?]
+            }
             struct Daily: Decodable {
+                let time: [String]?
                 let temperature_2m_max: [Double]
                 let temperature_2m_min: [Double]
+                let weather_code: [Int?]?
             }
             let current: Current
+            let hourly: Hourly?
             let daily: Daily
+            let utc_offset_seconds: Int?
         }
         let response = try decode(Response.self, from: data)
         guard let high = response.daily.temperature_2m_max.first,
               let low = response.daily.temperature_2m_min.first else {
             throw WeatherError.badResponse("no daily high or low")
         }
+        let offset = response.utc_offset_seconds ?? 0
+
+        var hours: [HourForecast] = []
+        if let hourly = response.hourly {
+            // Times are local to the place, like "2026-12-10T15:00". The current hour's prefix
+            // ("2026-12-10T15") finds where "now" is in the list.
+            let currentHour = response.current.time.map { String($0.prefix(13)) } ?? ""
+            let start = hourly.time.firstIndex { String($0.prefix(13)) >= currentHour } ?? 0
+            for index in hourly.time.indices.dropFirst(start).prefix(12) {
+                guard let time = localDate(hourly.time[index], utcOffset: offset),
+                      let temperature = hourly.temperature_2m[safe: index] ?? nil,
+                      let code = hourly.weather_code[safe: index] ?? nil else { continue }
+                hours.append(HourForecast(time: time, temperature: temperature, code: code,
+                                          isDay: (hourly.is_day[safe: index] ?? nil) == 1))
+            }
+        }
+
+        var days: [DayForecast] = []
+        if let times = response.daily.time {
+            for index in times.indices.prefix(5) {
+                guard let date = localDate(times[index] + "T12:00", utcOffset: offset),
+                      let dayHigh = response.daily.temperature_2m_max[safe: index],
+                      let dayLow = response.daily.temperature_2m_min[safe: index],
+                      let code = response.daily.weather_code?[safe: index] ?? nil else { continue }
+                days.append(DayForecast(date: date, high: dayHigh, low: dayLow, code: code))
+            }
+        }
+
         return WeatherReport(
             temperature: response.current.temperature_2m,
             high: high,
             low: low,
             code: response.current.weather_code,
             isDay: response.current.is_day == 1,
-            fetchedAt: fetchedAt
+            fetchedAt: fetchedAt,
+            hours: hours,
+            days: days
         )
+    }
+
+    /// "2026-12-10T15:00" at a place `utcOffset` seconds from UTC.
+    static func localDate(_ text: String, utcOffset: Int) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: utcOffset)
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return formatter.date(from: text)
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
@@ -156,5 +230,11 @@ public enum OpenMeteo {
         } catch {
             throw WeatherError.badResponse(String(describing: error))
         }
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

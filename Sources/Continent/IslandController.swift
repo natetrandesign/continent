@@ -9,6 +9,10 @@ enum IslandPage: CaseIterable {
     case murmur
     case shelf
     case music
+    /// A tab only while Messages is turned on in Settings.
+    case messages
+    /// No tab: opened from the Notes card, the menu bar or the shortcut.
+    case notes
 }
 
 @MainActor
@@ -47,6 +51,9 @@ struct IslandActions {
     var openSettings: () -> Void
     var showError: (String) -> Void
     var media: (MediaController.Command, MediaSource) -> Void
+    var showPage: (IslandPage) -> Void = { _ in }
+    /// Notes and the Messages reply field need the keyboard. Asked for only while they show.
+    var allowTyping: (Bool) -> Void = { _ in }
 }
 
 /// Owns one display's island window and decides when it opens and closes.
@@ -119,7 +126,9 @@ final class IslandController {
                 } catch {
                     self?.model.errorMessage = error.localizedDescription
                 }
-            }
+            },
+            showPage: { [weak self] page in self?.model.page = page },
+            allowTyping: { [weak self] allow in self?.setTyping(allow) }
         )
         let host = IslandHostingView(rootView: IslandRootView(model: model, store: store, actions: actions))
         host.acceptDrops(target: self)
@@ -158,6 +167,10 @@ final class IslandController {
         cancelPending()
         panel.orderOut(nil)
         panel.close()
+    }
+
+    func isPointerOver(_ point: CGPoint) -> Bool {
+        model.isExpanded ? openZone.contains(point) : hotZone.contains(point)
     }
 
     func handle(_ event: PointerEvent, at point: CGPoint) {
@@ -225,8 +238,23 @@ final class IslandController {
         withAnimation(IslandStyle.spring) { model.isExpanded = true }
     }
 
+    /// Lets the island take keystrokes, for Notes and the Messages reply field.
+    private func setTyping(_ allow: Bool) {
+        guard panel.acceptsTyping != allow else { return }
+        panel.acceptsTyping = allow
+        if allow {
+            guard model.isExpanded else { return }
+            NSApp.activate()
+            panel.makeKey()
+        } else if panel.isKeyWindow {
+            panel.resignKey()
+            FocusReturn.giveBack()
+        }
+    }
+
     func collapse() {
         cancelPending()
+        setTyping(false)
         heldOpen = false
         pressStartedInside = false
         guard model.isExpanded else { return }
@@ -404,10 +432,11 @@ final class IslandPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
     }
 
-    /// Never key. The island has no text input, and a key panel takes the user's keystrokes
-    /// even while their own app stays frontmost (a file drag reaching the island used to do
-    /// this). Buttons, menus and drops all work without it.
-    override var canBecomeKey: Bool { false }
+    /// Key only while Notes or the Messages reply field is open. Otherwise never: a key panel
+    /// takes the user's keystrokes even while their own app stays frontmost (a file drag
+    /// reaching the island used to do this). Buttons, menus and drops all work without it.
+    var acceptsTyping = false
+    override var canBecomeKey: Bool { acceptsTyping }
     override var canBecomeMain: Bool { false }
 
     // AppKit normally pushes windows below the menu bar. The island has to sit in it.

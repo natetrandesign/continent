@@ -39,6 +39,21 @@ enum MediaController {
         _ = try run("tell application id \"\(source.bundleIdentifier)\" to \(command.verb)")
     }
 
+    /// Seconds into the current track. Both apps report it in seconds.
+    static func position(_ source: MediaSource) throws -> TimeInterval {
+        guard isRunning(source) else { throw MediaError.notRunning(source.displayName) }
+        let result = try run("tell application id \"\(source.bundleIdentifier)\" to return player position")
+        guard let number = result.coerce(toDescriptorType: typeIEEE64BitFloatingPoint), number.doubleValue.isFinite else {
+            throw MediaError.script("the player position wasn't a number")
+        }
+        return number.doubleValue
+    }
+
+    static func seek(_ source: MediaSource, to seconds: TimeInterval) throws {
+        guard isRunning(source) else { throw MediaError.notRunning(source.displayName) }
+        _ = try run("tell application id \"\(source.bundleIdentifier)\" to set player position to \(seconds)")
+    }
+
     /// Reads the current track, for when Continent launches mid-song.
     static func currentTrack(_ source: MediaSource) throws -> NowPlayingInfo? {
         guard isRunning(source) else { return nil }
@@ -178,17 +193,25 @@ final class NowPlayingMonitor {
         if let previous = store.current, previous.isSameTrack(as: info) {
             info.artwork = previous.artwork
         } else {
+            // A new song while one was already showing: drop its title below the camera.
+            if store.current != nil && info.isPlaying {
+                activities.post(.trackChanged(info), duration: Self.titleCardDuration)
+            }
             loadArtwork(for: info)
         }
         store.current = info
         publish(info)
     }
 
+    static let titleCardDuration: TimeInterval = 3
+    /// A paused song keeps its art beside the camera this long, then steps aside.
+    static let pausedLinger: TimeInterval = 10
+
     private func publish(_ info: NowPlayingInfo) {
         if info.isPlaying {
             activities.post(.nowPlaying(info))
         } else {
-            activities.dismiss(.nowPlaying)
+            activities.post(.nowPlaying(info), duration: Self.pausedLinger)
         }
     }
 
@@ -209,6 +232,9 @@ final class NowPlayingMonitor {
             current.artwork = data
             self.store.current = current
             self.publish(current)
+            if case .trackChanged(let shown) = self.activities.content(of: .trackChanged), shown.isSameTrack(as: current) {
+                self.activities.post(.trackChanged(current), duration: 2)
+            }
         }
     }
 

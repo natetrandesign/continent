@@ -54,8 +54,26 @@ enum IslandStyle {
     static let trayHue = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
     static let agentsHue = Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 0xFF / 255)
     static let murmurHue = Color(red: 0xFF / 255, green: 0x9F / 255, blue: 0x0A / 255)
+    static let messageBlue = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
+    static let notesHue = Color(red: 0xBF / 255, green: 0x5A / 255, blue: 0xF2 / 255)
     static let shelfHue = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
     static let musicHue = Color(red: 0xFF / 255, green: 0x37 / 255, blue: 0x5F / 255)
+    /// Black at full strength to the bottom of the camera strip, then easing to this at the bottom edge.
+    static let openBottomOpacity: Double = 0.78
+
+    static func openFill(solidDepth: CGFloat, height: CGFloat) -> LinearGradient {
+        let solid = min(max(solidDepth / max(height, 1), 0), 1)
+        return LinearGradient(
+            stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: solid),
+                .init(color: .black.opacity(openBottomOpacity), location: 1),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
     static let claudeCoral = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
 
     static func color(for level: UsageLevel) -> Color {
@@ -69,7 +87,7 @@ enum IslandStyle {
     /// Closed-island corner radii per presentation: (top flare, bottom).
     static func collapsedRadii(_ presentation: CollapsedPresentation) -> (top: CGFloat, bottom: CGFloat) {
         switch presentation {
-        case .idle, .wings, .statusWings: (collapsedTopRadius, collapsedBottomRadius)
+        case .idle, .wings, .statusWings, .dual: (collapsedTopRadius, collapsedBottomRadius)
         case .peek: (10, 22)
         }
     }
@@ -170,4 +188,31 @@ struct IslandIconButton: View {
         .accessibilityLabel(help)
         .onHover { hovering = $0 }
     }
+}
+
+/// Blurs whatever is behind the island's window, so its see-through bottom stays readable.
+struct BehindWindowBlur: View {
+    #if DEBUG
+    /// Off for the preview renderer, which can't draw AppKit views.
+    nonisolated(unsafe) static var isEnabled = true
+    #else
+    static let isEnabled = true
+    #endif
+
+    var body: some View {
+        if Self.isEnabled { EffectView() }
+    }
+}
+
+private struct EffectView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }

@@ -21,6 +21,9 @@ enum PreviewRenderer {
     }
 
     private static func render(to output: URL) throws {
+        // The renderer can't draw AppKit views or ask a music app where the song is.
+        BehindWindowBlur.isEnabled = false
+        PlaybackClock.previewPosition = 67
         let fm = FileManager.default
         try fm.createDirectory(at: output, withIntermediateDirectories: true)
         let samples = output.appendingPathComponent("samples", isDirectory: true)
@@ -108,11 +111,86 @@ enum PreviewRenderer {
         try write(notched, expanded: true, store: fullStore, page: .shelf,
                   to: output.appendingPathComponent("20-notch-shelf.png"))
         ShelfView.drawsWithoutScrolling = false
+        try writeV1(notched, store: fullStore, track: track, nowPlaying: nowPlaying, samples: samples, to: output)
+    }
+
+    /// The v1 scope: two at once, download progress, headphones, messages, agents, notes, batteries.
+    private static func writeV1(_ layout: IslandLayout, store: TrayStore, track: NowPlayingInfo,
+                                nowPlaying: NowPlayingStore, samples: URL, to output: URL) throws {
+        let progress = DownloadProgress(fileName: "Booth overlays.zip", count: 1, bytesSoFar: 46_000_000,
+                                        totalBytes: 120_000_000, bytesPerSecond: 8_200_000)
+        let pods = HeadphoneBattery(name: "Nathan's AirPods Pro", model: .airPodsPro, left: 86, right: 84, caseLevel: 41)
+        let message = IncomingMessage(chatGUID: "iMessage;-;+14085550100", sender: "Avery Chen",
+                                      preview: "Can you do 7 instead of 6 on Saturday?", count: 2)
+        let approval = AgentApprovalRequest(id: "1", sessionID: "s1", agent: "Claude Code", project: "continent",
+                                            toolName: "Bash", detail: "swift build --product Continent && scripts/test.sh")
+        let cards: [(String, [ActivityContent])] = [
+            ("30-dual-music-download", [.nowPlaying(track), .downloadProgress(progress)]),
+            ("31-dual-agent-battery", [.agentRunning(AgentSummary(count: 2, state: .working, project: "continent")), .charging(percent: 64)]),
+            ("32-download-progress", [.downloadProgress(progress)]),
+            ("33-headphones", [.headphones(pods)]),
+            ("34-message", [.message(message)]),
+            ("35-agent-approval", [.agentApproval(approval)]),
+            ("36-track-changed", [.trackChanged(track)]),
+            ("37-battery-full", [.batteryFull]),
+        ]
+        for (name, contents) in cards {
+            let center = ActivityCenter(autoExpire: false)
+            for content in contents { center.post(content) }
+            try write(layout, expanded: false, store: store, activities: center, nowPlaying: nowPlaying,
+                      to: output.appendingPathComponent("\(name).png"))
+        }
+
+        let settings = AppSettings(defaults: try scratchDefaults())
+        let notesFolder = samples.appendingPathComponent("Notes", isDirectory: true)
+        try FileManager.default.createDirectory(at: notesFolder, withIntermediateDirectories: true)
+        try "Saturday load-in\n\nBackdrop, two stands, the gold overlay. Arrive 5:30.".write(
+            to: notesFolder.appendingPathComponent("Saturday load-in.md"), atomically: true, encoding: .utf8)
+        try "Overlay ideas\n\nNocturne series, cream on midnight.".write(
+            to: notesFolder.appendingPathComponent("Overlay ideas.md"), atomically: true, encoding: .utf8)
+        settings.notesFolder = notesFolder
+        settings.showMessages = true
+        let shelf = ShelfServices(settings: settings, activities: ActivityCenter())
+        shelf.notes.reload()
+        if let first = shelf.notes.notes.first { shelf.notes.open(first.url) }
+        try write(layout, expanded: true, store: store, page: .notes, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("38-notch-notes.png"))
+
+        let now = Date()
+        shelf.messages.showForPreview(title: "Avery Chen", thread: [
+            MessageRow(id: 2, chatGUID: "c", handle: nil, text: "Thank you! Gallery link coming tomorrow", isFromMe: true,
+                       date: now.addingTimeInterval(-400), hasAttachments: false),
+            MessageRow(id: 3, chatGUID: "c", handle: "+14085550100", text: "Can you do 7 instead of 6 on Saturday?", isFromMe: false,
+                       date: now, hasAttachments: false),
+        ], names: ["+14085550100": "Avery Chen"])
+        try write(layout, expanded: true, store: store, page: .messages, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("39-notch-messages.png"))
+
+        shelf.agents.showForPreview(events: [
+            AgentHookEvent(sessionID: "a", eventName: "PreToolUse", cwd: "/Users/me/Developer/continent", toolName: "Edit",
+                           toolInputJSON: Data(#"{"file_path":"/Users/me/Developer/continent/Sources/Island.swift","old_string":"a","new_string":"b\nc"}"#.utf8)),
+            AgentHookEvent(sessionID: "b", eventName: "Stop", cwd: "/Users/me/Developer/stellabooth-site"),
+        ], pending: [])
+        try write(layout, expanded: true, store: store, page: .agents, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("40-notch-agents-sessions.png"))
+        shelf.agents.showForPreview(events: [], pending: [approval])
+        try write(layout, expanded: true, store: store, page: .agents, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("41-notch-agents-approval.png"))
+
+        shelf.batteries.showForPreview(
+            mac: MacBatteryStatus(percent: 72, isCharging: false, onBattery: true, minutesLeft: 312, lowPowerMode: false),
+            headphones: [pods])
+        settings.weatherPlace = WeatherPlace(name: "San Jose", detail: "California", latitude: 37.34, longitude: -121.89)
+        settings.shelf = ShelfLayout([.notes, .batteries])
+        ShelfView.drawsWithoutScrolling = true
+        try write(layout, expanded: true, store: store, page: .shelf, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("42-notch-shelf-notes-batteries.png"))
+        ShelfView.drawsWithoutScrolling = false
     }
 
     private static func writeSections(_ layout: IslandLayout, store: TrayStore, to output: URL) throws {
         let settings = AppSettings(defaults: try scratchDefaults())
-        let shelf = ShelfServices(settings: settings)
+        let shelf = ShelfServices(settings: settings, activities: ActivityCenter())
         let now = Date()
         shelf.aiUsage.showForPreview([
             ProviderUsage(provider: .claude, plan: "Max", windows: [
@@ -211,7 +289,7 @@ enum PreviewRenderer {
         let model = IslandModel(
             layout: layout,
             settings: settings,
-            shelf: shelf ?? ShelfServices(settings: settings),
+            shelf: shelf ?? ShelfServices(settings: settings, activities: ActivityCenter()),
             activities: activities ?? ActivityCenter(autoExpire: false),
             nowPlaying: nowPlaying ?? NowPlayingStore()
         )

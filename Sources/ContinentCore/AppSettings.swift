@@ -16,6 +16,13 @@ public final class AppSettings {
         public static let temperatureUnit = "settings.weather.unit"
         public static let weatherRefreshMinutes = "settings.weather.refreshMinutes"
         public static let trackedFolders = "settings.trackedFolders"
+        public static let showHeadphones = "settings.activities.headphones"
+        public static let showMessages = "settings.messages.enabled"
+        public static let hideMessageText = "settings.messages.hideText"
+        public static let mutedChats = "settings.messages.muted"
+        public static let showAgents = "settings.agents.enabled"
+        public static let notesFolder = "settings.notes.folder"
+        public static let weatherCache = "settings.weather.cache"
     }
 
     public static let defaultHoverDelay: Double = 0.15
@@ -50,6 +57,48 @@ public final class AppSettings {
     /// Finished downloads heads-up.
     public var showDownloads: Bool {
         didSet { defaults.set(showDownloads, forKey: Keys.showDownloads) }
+    }
+
+    /// A heads-up with the battery when AirPods or other headphones connect.
+    public var showHeadphones: Bool {
+        didSet { defaults.set(showHeadphones, forKey: Keys.showHeadphones) }
+    }
+
+    /// New messages in the island. Off until turned on: it needs Full Disk Access.
+    public var showMessages: Bool {
+        didSet { defaults.set(showMessages, forKey: Keys.showMessages) }
+    }
+
+    /// Show only who wrote, never what they wrote.
+    public var hideMessageText: Bool {
+        didSet { defaults.set(hideMessageText, forKey: Keys.hideMessageText) }
+    }
+
+    /// Chats that never show in the island, by chat id.
+    public var mutedChats: [String] {
+        didSet { defaults.set(mutedChats, forKey: Keys.mutedChats) }
+    }
+
+    /// Claude Code sessions in the island (needs the hooks installed from Settings).
+    public var showAgents: Bool {
+        didSet { defaults.set(showAgents, forKey: Keys.showAgents) }
+    }
+
+    /// Where notes are kept as Markdown files.
+    public var notesFolder: URL {
+        didSet { defaults.set(notesFolder.path, forKey: Keys.notesFolder) }
+    }
+
+    /// The last forecast, shown dimmed when a refresh fails.
+    public var weatherCache: WeatherReport? {
+        get { defaults.data(forKey: Keys.weatherCache).flatMap { try? JSONDecoder().decode(WeatherReport.self, from: $0) } }
+        set {
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: Keys.weatherCache)
+            } else {
+                defaults.removeObject(forKey: Keys.weatherCache)
+            }
+        }
     }
 
     /// Widgets on the shelf, in order.
@@ -111,6 +160,13 @@ public final class AppSettings {
         weatherPlace = defaults.data(forKey: Keys.weatherPlace).flatMap { try? JSONDecoder().decode(WeatherPlace.self, from: $0) }
         temperatureUnit = defaults.string(forKey: Keys.temperatureUnit).flatMap(TemperatureUnit.init(rawValue:)) ?? .localDefault
         weatherRefreshMinutes = defaults.object(forKey: Keys.weatherRefreshMinutes) as? Int ?? 30
+        showHeadphones = defaults.object(forKey: Keys.showHeadphones) as? Bool ?? true
+        showMessages = defaults.object(forKey: Keys.showMessages) as? Bool ?? false
+        hideMessageText = defaults.object(forKey: Keys.hideMessageText) as? Bool ?? false
+        mutedChats = defaults.stringArray(forKey: Keys.mutedChats) ?? []
+        showAgents = defaults.object(forKey: Keys.showAgents) as? Bool ?? true
+        notesFolder = defaults.string(forKey: Keys.notesFolder).map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? NotesStore.defaultFolder
         trackedFolders = (defaults.stringArray(forKey: Keys.trackedFolders) ?? [])
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }

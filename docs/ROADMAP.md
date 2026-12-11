@@ -103,6 +103,23 @@ Deferred:
 - More providers (Cursor, Gemini, OpenRouter)
 - The rest of Droppy's Agents feature: live tool-call timeline, task launcher, inline approvals
 
+### v1 scope (built 2026-12-11)
+
+- [x] Two activities at once, primary left of the camera, secondary right; hover pauses expiry
+- [x] Download progress ring (Safari totals from the bundle's Info.plist, unverified key names; Chrome and Firefox indeterminate)
+- [x] Battery full heads-up and the Batteries shelf card
+- [x] AirPods and Bluetooth headphone battery on connect and when low
+- [x] Track-change title card, paused art lingers 10 seconds, scrub bar
+- [x] Weather hourly and five-day, cached offline
+- [x] Notes: Markdown files, shelf card, editor, Control-Option-N
+- [x] Messages: heads-up, thread, reply, mute, 2FA copy, hidden on lock
+- [x] Claude Code sessions and approvals through command hooks
+- [ ] Real-audio visualizer (needs a system audio tap and permission)
+- [ ] AirPlay output picker
+- [ ] Rich Markdown rendering in notes
+- [ ] Codex sessions
+- [ ] Hide message text while screen sharing
+
 ### Phase 5: the Droplets (plug-in modules)
 
 Droppy ships 56. Each becomes an optional module that can be turned on or off.

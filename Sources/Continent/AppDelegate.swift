@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenu.make()
-        shelf = ShelfServices(settings: settings)
+        shelf = ShelfServices(settings: settings, activities: activities)
         islands = IslandManager(
             store: store,
             settings: settings,
@@ -57,6 +57,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         setUpStatusItem()
         do {
             try HotKeys.registerShelfShortcut { [weak self] in self?.showShelf() }
+        } catch {
+            NSLog("Continent: \(error.localizedDescription)")
+            islands.showError(error.localizedDescription)
+        }
+        do {
+            try HotKeys.registerNewNoteShortcut { [weak self] in self?.newNote() }
         } catch {
             NSLog("Continent: \(error.localizedDescription)")
             islands.showError(error.localizedDescription)
@@ -119,6 +125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let shelfItem = item("Show shelf", #selector(showShelf), key: "v")
         shelfItem.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(shelfItem)
+        let noteItem = item("New note", #selector(newNote), key: "n")
+        noteItem.keyEquivalentModifierMask = [.control, .option]
+        menu.addItem(noteItem)
         menu.addItem(item("Show floating player", #selector(toggleFloatingPlayer)))
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
         menu.addItem(.separator())
@@ -144,6 +153,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func showShelf() {
         show(.shelf)
+    }
+
+    @objc private func newNote() {
+        shelf.notes.newNote()
+        show(.notes)
     }
 
     @objc private func toggleFloatingPlayer() {

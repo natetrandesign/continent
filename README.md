@@ -59,6 +59,20 @@ Two more shelf widgets, added in Settings like the others:
 - **AI usage:** how much of your Claude and ChatGPT plan limits is left, for the 5-hour and weekly windows, with when each resets. It uses the sign-ins Claude Code and Codex already keep on this Mac: Claude Code's from the login Keychain (macOS asks once; choose Always Allow), Codex's from `~/.codex/auth.json`. If either is signed out, the widget says how to sign in. For Claude that means `claude auth login` in Terminal; the Claude desktop app's sign-in is separate. Refreshes every 5 minutes, or with the refresh button. Neither usage endpoint is a public API.
 - **Murmur:** your recent dictations from Murmur, your dictation app, read-only from its history file. Click one to copy it. **All** opens the full history in a window where you can search, read whole dictations, select text and copy.
 
+## v1 scope
+
+- **Two at once:** when two activities are live, the more important one sits left of the camera and the other right of it, each as an icon and one short value. Resting the pointer on the island pauses heads-ups from timing out.
+- **Downloads with progress:** a ring fills while a browser download grows, with size, speed and time left on hover. Safari's total comes from its `.download` bundle; Chrome and Firefox don't record a total, so their ring spins. A check shows when the file lands. A cancelled download clears the ring.
+- **Battery:** a "Fully charged" heads-up at 100% on the charger. The **Batteries** shelf card shows the Mac's time left, power source, Low Power Mode, and connected headphones.
+- **Headphones:** a heads-up with left, right and case levels when AirPods or other Bluetooth headphones connect, and again if one drops to 10%. macOS asks once for Bluetooth access.
+- **Now Playing:** a title card drops below the camera when the song changes. A paused song keeps its art beside the camera for 10 seconds. The open Music section has a scrub bar.
+- **Weather:** the card shows the next 12 hours, or five days with the Days button. Offline, it shows the last forecast dimmed, with when it was fetched.
+- **Notes:** plain-text Markdown files in a folder (default `~/Library/Application Support/Continent/Notes`). Open them from the **Notes** shelf card, the menu bar, or **Control-Option-N** for a new note. Saves as you type and picks up edits made in other apps.
+- **Messages** (off by default): a heads-up with sender and preview when a message arrives, and a Messages tab with the last two messages, a reply field, Mute and Open in Messages. Reads the Messages database read-only, which needs Full Disk Access for Continent. Replies go through the Messages app. Contact names need Contacts access. Text is hidden on a locked screen, or always with **Hide message text**. A code in the latest message gets a copy button.
+- **Coding agents:** Claude Code sessions in the Agents section, with what each is doing and lines changed, and permission requests you can approve or deny from the island. Settings, Coding agents, **Add Hooks** adds Continent's command hooks to `~/.claude/settings.json` after showing what changes, and backs the file up first. **Remove Hooks** takes them out. Unanswered approvals go back to the terminal after a minute.
+
+Not built yet: a visualizer that follows the real audio, an AirPlay picker, rich Markdown in notes, Codex sessions, and hiding message text while screen sharing.
+
 ## Build and run
 
 Choose **Show floating player** from the Continent menu bar icon to keep album art and

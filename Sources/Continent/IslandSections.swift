@@ -13,6 +13,17 @@ extension IslandPage {
         case .murmur: "Murmur"
         case .shelf: "Shelf"
         case .music: "Music"
+        case .messages: "Messages"
+        case .notes: "Notes"
+        }
+    }
+
+    /// Notes opens from its shelf card or the menu bar. Messages only once turned on.
+    @MainActor func hasTab(_ settings: AppSettings) -> Bool {
+        switch self {
+        case .notes: false
+        case .messages: settings.showMessages
+        default: true
         }
     }
 
@@ -23,6 +34,8 @@ extension IslandPage {
         case .murmur: "waveform"
         case .shelf: "square.grid.2x2"
         case .music: "music.note"
+        case .messages: "message"
+        case .notes: "note.text"
         }
     }
 
@@ -34,6 +47,8 @@ extension IslandPage {
         case .murmur: IslandStyle.murmurHue
         case .shelf: IslandStyle.shelfHue
         case .music: IslandStyle.musicHue
+        case .messages: IslandStyle.messageBlue
+        case .notes: IslandStyle.notesHue
         }
     }
 }
@@ -111,7 +126,7 @@ struct IslandTabs: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(IslandPage.allCases, id: \.self) { page in
+            ForEach(IslandPage.allCases.filter { $0.hasTab(model.settings) }, id: \.self) { page in
                 IslandTab(page: page, isSelected: model.page == page, help: help(for: page), artwork: artwork(for: page)) {
                     model.page = page
                 }
@@ -130,7 +145,8 @@ struct IslandTabs: View {
         case .music:
             guard model.settings.showNowPlaying, let track = model.nowPlaying.current else { return "Music" }
             return "Music: \(track.title)"
-        case .agents, .murmur: return page.title
+        case .agents, .murmur, .notes: return page.title
+        case .messages: return "Messages. Reply without leaving what you're doing."
         }
     }
 
@@ -433,24 +449,48 @@ struct TrayRow: View {
 
 struct AgentsSection: View {
     let feed: AIUsageFeed
+    let hub: AgentHub
+    let settings: AppSettings
 
     var body: some View {
+        if let request = hub.pending.last {
+            AgentApprovalCard(request: request, hub: hub)
+        } else if settings.showAgents && !hub.sessions.isEmpty {
+            // Four rows fit: two sessions, then the plan limits without their header.
+            VStack(spacing: 0) {
+                ForEach(hub.sessions.prefix(2)) { session in
+                    AgentSessionRow(session: session, hub: hub)
+                }
+                providerRows
+                Spacer(minLength: 0)
+            }
+            .onAppear { if feed.states.isEmpty { feed.refresh() } }
+        } else {
+            usage
+        }
+    }
+
+    private var usage: some View {
         VStack(spacing: 4) {
             ColumnHeader {
                 Spacer(minLength: 0)
                 AgentsUpdatedNote(feed: feed)
             }
-            VStack(spacing: 0) {
-                ForEach(Array(AIProvider.allCases.enumerated()), id: \.element) { index, provider in
-                    ProviderRow(provider: provider, state: feed.states[provider] ?? .loading)
-                        .overlay(alignment: .top) {
-                            if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
-                        }
-                }
-            }
+            providerRows
             Spacer(minLength: 0)
         }
         .onAppear { if feed.states.isEmpty { feed.refresh() } }
+    }
+
+    private var providerRows: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(AIProvider.allCases.enumerated()), id: \.element) { index, provider in
+                ProviderRow(provider: provider, state: feed.states[provider] ?? .loading)
+                    .overlay(alignment: .top) {
+                        if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
+                    }
+            }
+        }
     }
 }
 
@@ -645,72 +685,220 @@ private struct DictationRow: View {
 
 // MARK: - Music
 
-/// The floating player's layout, sized up for the island: art, title and artist,
-/// then back, play or pause in a circle, and next.
+/// Where the current track is. Reads the position when the track or play state
+/// changes and every few seconds after, and counts the time in between itself.
+@MainActor @Observable
+final class PlaybackClock {
+    private(set) var position: TimeInterval?
+    private(set) var syncedAt = Date()
+    private(set) var errorMessage: String?
+
+    #if DEBUG
+    /// The preview renderer has no music app to ask.
+    nonisolated(unsafe) static var previewPosition: TimeInterval?
+    #endif
+
+    func elapsed(at now: Date, isPlaying: Bool, duration: TimeInterval) -> TimeInterval? {
+        guard let position else { return nil }
+        let moved = isPlaying ? now.timeIntervalSince(syncedAt) : 0
+        return min(max(position + moved, 0), duration)
+    }
+
+    /// Runs while the Music section is on screen; cancelled when it goes away.
+    func follow(_ source: MediaSource) async {
+        while !Task.isCancelled {
+            sync(source)
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        }
+    }
+
+    func sync(_ source: MediaSource) {
+        #if DEBUG
+        if let preview = Self.previewPosition {
+            position = preview
+            syncedAt = .now
+            return
+        }
+        #endif
+        do {
+            position = try MediaController.position(source)
+            syncedAt = .now
+            errorMessage = nil
+        } catch {
+            position = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func seek(_ source: MediaSource, to seconds: TimeInterval) throws {
+        try MediaController.seek(source, to: seconds)
+        position = seconds
+        syncedAt = .now
+    }
+}
+
+/// Art, title and artist; a scrub bar with elapsed and remaining time; then
+/// back, play or pause, and next. Three tiers in the island's 112 points.
 struct MusicSection: View {
     let model: IslandModel
     let actions: IslandActions
-
-    private static let artSize: CGFloat = 96
+    @State private var clock = PlaybackClock()
 
     var body: some View {
-        HStack(spacing: 16) {
+        Group {
             if model.settings.showNowPlaying, let track = model.nowPlaying.current {
-                Artwork(data: track.artwork, size: Self.artSize, cornerRadius: IslandStyle.tileRadius)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(track.title)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(IslandStyle.primaryText)
-                        .lineLimit(2)
-                        .help(track.title)
-                    Text(track.artist.isEmpty ? track.source.displayName : track.artist)
-                        .font(.system(size: 13))
-                        .foregroundStyle(IslandStyle.secondaryText)
-                        .lineLimit(1)
+                VStack(spacing: 8) {
+                    header(track)
+                    progress(track)
+                    transport(track)
                 }
-                Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    control("backward.fill", label: "Previous track") { actions.media(.previous, track.source) }
-                    control(track.isPlaying ? "pause.fill" : "play.fill", label: track.isPlaying ? "Pause" : "Play",
-                            primary: true) { actions.media(.playPause, track.source) }
-                    control("forward.fill", label: "Next track") { actions.media(.next, track.source) }
-                }
+                .task(id: "\(track.source)|\(track.title)|\(track.isPlaying)") { await clock.follow(track.source) }
             } else {
-                Artwork(data: nil, size: Self.artSize, cornerRadius: IslandStyle.tileRadius)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.settings.showNowPlaying ? "Nothing playing" : "Now Playing is off")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(IslandStyle.primaryText)
-                    if model.settings.showNowPlaying {
-                        Text("Play something in Music or Spotify.")
-                            .font(.system(size: 13))
-                            .foregroundStyle(IslandStyle.secondaryText)
-                    } else {
-                        Button("Open Settings", action: actions.openSettings)
-                            .buttonStyle(IslandPillButtonStyle())
+                HStack(spacing: 12) {
+                    Artwork(data: nil, size: 44, cornerRadius: 8)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.settings.showNowPlaying ? "Nothing playing" : "Now Playing is off")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(IslandStyle.primaryText)
+                        if model.settings.showNowPlaying {
+                            Text("Play something in Music or Spotify.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(IslandStyle.secondaryText)
+                        } else {
+                            Button("Open Settings", action: actions.openSettings)
+                                .buttonStyle(IslandPillButtonStyle())
+                        }
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private func control(_ symbol: String, label: String, primary: Bool = false,
-                         action: @escaping () -> Void) -> some View {
+    private func header(_ track: NowPlayingInfo) -> some View {
+        HStack(spacing: 12) {
+            Artwork(data: track.artwork, size: 44, cornerRadius: 8)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(IslandStyle.primaryText)
+                    .lineLimit(1)
+                    .help(track.title)
+                Text(track.artist.isEmpty ? track.source.displayName : track.artist)
+                    .font(.system(size: 13))
+                    .foregroundStyle(IslandStyle.secondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Waveform(isPlaying: track.isPlaying)
+                .frame(width: 22, height: 14)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Elapsed time, a bar you can click or drag to seek, and the time left.
+    @ViewBuilder private func progress(_ track: NowPlayingInfo) -> some View {
+        Group {
+            if let message = clock.errorMessage {
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(IslandStyle.danger)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if let duration = track.duration, duration > 0 {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let elapsed = clock.elapsed(at: context.date, isPlaying: track.isPlaying, duration: duration)
+                    HStack(spacing: 8) {
+                        Text(elapsed.map(Self.time) ?? "--:--")
+                            .frame(width: 36, alignment: .leading)
+                        ScrubBar(fraction: elapsed.map { $0 / duration }) { fraction in
+                            do {
+                                try clock.seek(track.source, to: fraction * duration)
+                            } catch {
+                                actions.showError(error.localizedDescription)
+                            }
+                        }
+                        Text(elapsed.map { "-" + Self.time(duration - $0) } ?? "--:--")
+                            .frame(width: 40, alignment: .trailing)
+                    }
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(IslandStyle.secondaryText)
+                }
+            } else {
+                Color.clear
+            }
+        }
+        .frame(height: 14)
+    }
+
+    private func transport(_ track: NowPlayingInfo) -> some View {
+        HStack(spacing: 40) {
+            control("backward.fill", size: 17, label: "Previous track") { actions.media(.previous, track.source) }
+            control(track.isPlaying ? "pause.fill" : "play.fill", size: 22, label: track.isPlaying ? "Pause" : "Play") {
+                actions.media(.playPause, track.source)
+            }
+            control("forward.fill", size: 17, label: "Next track") { actions.media(.next, track.source) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func control(_ symbol: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: primary ? 18 : 15, weight: .semibold))
+                .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(IslandStyle.primaryText)
-                .frame(width: 48, height: 48)
-                .background(primary ? IslandStyle.surfaceHover : .clear, in: Circle())
+                .frame(width: 36, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(label)
         .accessibilityLabel(label)
+    }
+
+    /// 1:07, or 1:02:07 past an hour.
+    static func time(_ seconds: TimeInterval) -> String {
+        let total = max(Int(seconds.rounded(.down)), 0)
+        let hours = total / 3600, minutes = (total % 3600) / 60, secs = total % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs) : String(format: "%d:%02d", minutes, secs)
+    }
+}
+
+/// A thin track that thickens on hover. Click or drag to seek; the seek happens on release.
+private struct ScrubBar: View {
+    let fraction: Double?
+    let seek: (Double) -> Void
+    @State private var hovering = false
+    @State private var dragFraction: Double?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let shown = dragFraction ?? fraction ?? 0
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.16))
+                Capsule()
+                    .fill(Color.white.opacity(hovering || dragFraction != nil ? 0.9 : 0.6))
+                    .frame(width: geometry.size.width * min(max(shown, 0), 1))
+            }
+            .frame(height: hovering || dragFraction != nil ? 6 : 4)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in dragFraction = min(max(value.location.x / geometry.size.width, 0), 1) }
+                    .onEnded { value in
+                        let target = min(max(value.location.x / geometry.size.width, 0), 1)
+                        dragFraction = nil
+                        seek(target)
+                    }
+            )
+        }
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .accessibilityLabel("Playback position")
     }
 }

@@ -11,7 +11,7 @@ struct IslandRootView: View {
 
     /// How the closed island is drawn right now (ignored while open).
     private var presentation: CollapsedPresentation {
-        CollapsedPresentation(model.activities.current)
+        CollapsedPresentation(seats: model.activities.seats)
     }
 
     private var size: CGSize {
@@ -35,12 +35,22 @@ struct IslandRootView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            shape.fill(Color.black)
+            if model.isExpanded {
+                // Open: solid through the camera strip, then fading to see-through over a blur,
+                // like the iOS Dynamic Island. Closed stays solid black to hide the camera.
+                BehindWindowBlur()
+                shape.fill(IslandStyle.openFill(solidDepth: model.layout.topBarHeight, height: size.height))
+            } else {
+                shape.fill(Color.black)
+            }
             if model.isExpanded {
                 TrayPanelView(model: model, store: store, actions: actions)
                     .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+            } else if presentation == .dual {
+                DualWings(seats: model.activities.seats, layout: model.layout)
+                    .transition(.opacity)
             } else if let activity = model.activities.current {
-                CollapsedActivityView(activity: activity, layout: model.layout)
+                CollapsedActivityView(activity: activity, layout: model.layout, actions: actions)
                     .id(activity.kind)
                     .transition(.opacity)
             }
@@ -57,7 +67,7 @@ struct IslandRootView: View {
         .shadow(color: .black.opacity(isRaised ? 0.30 : 0), radius: 3, y: 2)
         .shadow(color: .black.opacity(isRaised ? 0.22 : 0), radius: 14, y: 8)
         .animation(IslandStyle.spring, value: presentation)
-        .animation(IslandStyle.spring, value: model.activities.current?.kind)
+        .animation(IslandStyle.spring, value: model.activities.seats.map(\.kind))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
@@ -97,10 +107,21 @@ struct TrayPanelView: View {
     @ViewBuilder private var section: some View {
         switch model.page {
         case .tray: TraySection(model: model, store: store, actions: actions)
-        case .agents: AgentsSection(feed: model.shelf.aiUsage)
+        case .agents: AgentsSection(feed: model.shelf.aiUsage, hub: model.shelf.agents, settings: model.settings)
         case .murmur: MurmurSection(feed: model.shelf.murmur)
         case .shelf: ShelfView(settings: model.settings, services: model.shelf, actions: actions)
         case .music: MusicSection(model: model, actions: actions)
+        case .messages:
+            MessagesSection(feed: model.shelf.messages, settings: model.settings, openSettings: actions.openSettings)
+                .onAppear { actions.allowTyping(model.settings.showMessages) }
+                .onDisappear { actions.allowTyping(false) }
+        case .notes:
+            NotesSection(feed: model.shelf.notes)
+                .onAppear { actions.allowTyping(true) }
+                .onDisappear {
+                    model.shelf.notes.saveNow()
+                    actions.allowTyping(false)
+                }
         }
     }
 
@@ -127,6 +148,18 @@ struct TrayPanelView: View {
                 BandButton(title: "Edit", help: "Choose the shelf's widgets in Settings", action: actions.openSettings)
             case .music:
                 EmptyView()
+            case .messages:
+                EmptyView()
+            case .notes:
+                IslandIconButton(systemName: "square.and.pencil", help: "New note", action: model.shelf.notes.newNote)
+                if let open = model.shelf.notes.openNote {
+                    IslandIconButton(systemName: "folder", help: "Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([open])
+                    }
+                    IslandIconButton(systemName: "trash", help: "Move this note to the Trash") {
+                        model.shelf.notes.trash(open)
+                    }
+                }
             }
             IslandIconButton(systemName: "gearshape", help: "Settings", action: actions.openSettings)
         }
