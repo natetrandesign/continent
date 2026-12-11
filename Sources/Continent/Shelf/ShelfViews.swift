@@ -39,6 +39,8 @@ struct ShelfView: View {
         case .stats: StatsCard(monitor: services.stats)
         case .timer: TimerCard(store: services.timer)
         case .stayAwake: StayAwakeCard(stayAwake: services.stayAwake)
+        case .aiUsage: AIUsageCard(feed: services.aiUsage)
+        case .murmur: MurmurCard(feed: services.murmur)
         }
     }
 }

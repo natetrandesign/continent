@@ -52,6 +52,13 @@ Results are saved next to the original, which is never changed, and added to the
 
 What Phase 4 does not do yet: screenshots and screen recording with an editor, sharing by link, and acting on several files at once.
 
+## Agent widgets
+
+Two more shelf widgets, added in Settings like the others:
+
+- **AI usage:** how much of your Claude and ChatGPT plan limits is left, for the 5-hour and weekly windows, with when each resets. It uses the sign-ins Claude Code and Codex already keep on this Mac: Claude Code's from the login Keychain (macOS asks once; choose Always Allow), Codex's from `~/.codex/auth.json`. If either is signed out, the widget says how to sign in. Refreshes every 5 minutes, or with the refresh button. Neither usage endpoint is a public API.
+- **Murmur:** your recent dictations from Murmur, your dictation app, read-only from its history file. Click one to copy it. **All** opens the full history in a window where you can search, read whole dictations, select text and copy.
+
 ## Build and run
 
 Needs macOS 14+ and Swift 6 (the Command Line Tools are enough; Xcode is optional).
@@ -72,8 +79,8 @@ swift build && .build/debug/Continent --render-previews /tmp/continent-previews
 
 ## Layout
 
-- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings, the activity queue, battery and download rules, the shelf logic in `Shelf/` (layout, clipboard history, stats math, weather parsing, focus timer), and the file actions in `Files/`. No UI, fully unit tested.
-- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value. `Activities/` holds the Music, Spotify, CoreAudio, battery and Downloads watchers. `Shelf/` holds the widget services and views, `HotKeys.swift` the Control-Option-V shortcut, `FileActionRunner.swift` runs file actions off the main thread, and `TrackedFolders.swift` watches tracked folders.
+- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings, the activity queue, battery and download rules, the shelf logic in `Shelf/` (layout, clipboard history, stats math, weather parsing, focus timer, AI usage parsing, Murmur history), and the file actions in `Files/`. No UI, fully unit tested.
+- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value. `Activities/` holds the Music, Spotify, CoreAudio, battery and Downloads watchers. `Shelf/` holds the widget services and views (`AgentWidgets.swift` for AI usage and Murmur), `HotKeys.swift` the Control-Option-V shortcut, `FileActionRunner.swift` runs file actions off the main thread, and `TrackedFolders.swift` watches tracked folders.
 - `Tests/ContinentCoreTests`: Swift Testing suites.
 
 ## Stack

@@ -488,6 +488,8 @@ final class ShelfServices {
     let weather: WeatherFeed
     let timer = FocusTimerStore()
     let stayAwake = StayAwake()
+    let aiUsage = AIUsageFeed()
+    let murmur = MurmurFeed()
     private let settings: AppSettings
 
     init(settings: AppSettings) {
@@ -504,5 +506,7 @@ final class ShelfServices {
         weather.setActive(shelf.contains(.weather))
         if !shelf.contains(.timer) { timer.reset() }
         if !shelf.contains(.stayAwake) { stayAwake.turnOff() }
+        aiUsage.setActive(shelf.contains(.aiUsage))
+        murmur.setActive(shelf.contains(.murmur))
     }
 }

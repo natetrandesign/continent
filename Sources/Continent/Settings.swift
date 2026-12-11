@@ -243,6 +243,16 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                Text("Shows how much of your Claude and ChatGPT plan limits is left, from the sign-ins Claude Code and Codex already keep on this Mac. macOS asks once before Continent reads Claude Code's sign-in from the Keychain: choose Always Allow. Murmur shows your dictations from Murmur's own history, read-only.")
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("AI usage and Murmur")
+            } footer: {
+                Text("Only the usage requests go out, to Anthropic and OpenAI. Neither usage endpoint is a public API, so a provider change can break its meter until Continent is updated.")
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Pinned folders") {
                 if store.pinnedFolders.isEmpty {
                     Text("Pinned folders stay in the tray. Files dropped on them are copied in.")
