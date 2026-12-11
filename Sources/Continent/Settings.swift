@@ -93,6 +93,7 @@ struct SettingsView: View {
     @State private var loginNote = LoginItem.note
     @State private var loginError: String?
     @State private var pinError: String?
+    @State private var trackError: String?
 
     var body: some View {
         Form {
@@ -272,6 +273,38 @@ struct SettingsView: View {
                 Button("Pin a folder…") {
                     pinError = FolderPicker.pickAndPin(into: store)
                 }
+            }
+
+            Section {
+                ForEach(settings.trackedFolders, id: \.path) { folder in
+                    HStack(spacing: 8) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: folder.path))
+                            .resizable()
+                            .frame(width: 18, height: 18)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(folder.lastPathComponent)
+                            Text(folder.deletingLastPathComponent().path)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer()
+                        Button("Stop tracking") { settings.untrack(folder) }
+                    }
+                }
+                if let trackError {
+                    Text(trackError)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+                Button("Track a folder…") {
+                    trackError = FolderPicker.pickAndTrack(into: settings)
+                }
+            } header: {
+                Text("Tracked folders")
+            } footer: {
+                Text("New files in these folders are added to the tray as they arrive, such as screenshots on the Desktop. New empty folders are left out.")
             }
 
             Section("Tray") {

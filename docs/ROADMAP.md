@@ -73,10 +73,19 @@ Deferred:
 
 ### Phase 4: file actions
 
-- Tracked folders (watch a folder, new files appear in the tray)
-- Zip, unzip, compress images and PDFs, convert, rename, reorder
-- Screenshot and screen recording capture with a quick editor
-- Share by link (needs a storage backend: Google Drive, Dropbox, or my own)
+Shipped (2026-12-10):
+
+- Tracked folders: new files in a watched folder appear in the tray
+- Rename, zip, unzip, make images and PDFs smaller, convert images (JPEG, PNG, HEIC), from a tile's right-click menu
+- Reorder the tray by dragging a tile back onto it
+
+How it works: zip and unzip run `/usr/bin/ditto`, as Finder does. Images go through ImageIO, keeping metadata. PDFs are re-saved through PDFKit with macOS's "Reduce File Size" Quartz filter; PDFKit's own JPEG and screen-optimize write options produced a byte-identical file in testing, so they aren't used. Every result is written under a hidden name and moved into place when complete, so folder watchers never pick up a half-written file.
+
+Deferred:
+
+- Screenshot and screen recording capture with a quick editor (needs Screen Recording permission)
+- Share by link (storage service not chosen yet)
+- Acting on several tray files at once (zip together, convert all)
 
 ### Phase 5: the Droplets (plug-in modules)
 

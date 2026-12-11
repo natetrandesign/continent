@@ -192,28 +192,25 @@ final class BatteryMonitor {
     }
 }
 
-// MARK: Downloads
+// MARK: Folders
 
-/// Watches the Downloads folder and reports files that finished arriving.
-/// First start triggers macOS's Downloads folder permission prompt.
+/// Watches one folder and reports files that finished arriving in it.
+/// The first start on Downloads, Desktop or Documents triggers macOS's folder permission prompt.
 @MainActor
-final class DownloadsMonitor {
+final class FolderWatcher {
     let folder: URL
-    private let onDownload: (DirectoryEntry, URL) -> Void
+    private let onArrival: ([DirectoryEntry]) -> Void
     private let reportError: (String) -> Void
     private var detector: DownloadDetector?
     private var source: DispatchSourceFileSystemObject?
     private var pendingScan: DispatchWorkItem?
 
     var isRunning: Bool { source != nil }
+    private var name: String { "the \(folder.lastPathComponent) folder" }
 
-    init(
-        folder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true),
-        onDownload: @escaping (DirectoryEntry, URL) -> Void,
-        reportError: @escaping (String) -> Void
-    ) {
+    init(folder: URL, onArrival: @escaping ([DirectoryEntry]) -> Void, reportError: @escaping (String) -> Void) {
         self.folder = folder
-        self.onDownload = onDownload
+        self.onArrival = onArrival
         self.reportError = reportError
     }
 
@@ -222,12 +219,12 @@ final class DownloadsMonitor {
         do {
             detector = DownloadDetector(existing: try listFolder())
         } catch {
-            reportError("Can't read the Downloads folder: \(error.localizedDescription)")
+            reportError("Can't read \(name): \(error.localizedDescription)")
             return
         }
         let descriptor = open(folder.path, O_EVTONLY)
         guard descriptor >= 0 else {
-            reportError("Can't watch the Downloads folder (error \(errno)).")
+            reportError("Can't watch \(name) (error \(errno)).")
             return
         }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
@@ -246,7 +243,7 @@ final class DownloadsMonitor {
         detector = nil
     }
 
-    /// Browsers touch the folder many times per download. Wait for it to settle.
+    /// Browsers and copies touch the folder many times per file. Wait for it to settle.
     private func scheduleScan() {
         pendingScan?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.scan() }
@@ -259,9 +256,9 @@ final class DownloadsMonitor {
         do {
             let arrived = detector.update(try listFolder())
             self.detector = detector
-            if let newest = arrived.last { onDownload(newest, folder.appendingPathComponent(newest.name)) }
+            if !arrived.isEmpty { onArrival(arrived) }
         } catch {
-            reportError("Can't read the Downloads folder: \(error.localizedDescription)")
+            reportError("Can't read \(name): \(error.localizedDescription)")
         }
     }
 
@@ -295,7 +292,7 @@ final class ActivityMonitors {
     private let nowPlayingMonitor: NowPlayingMonitor
     private var volumeMonitor: VolumeMonitor!
     private var batteryMonitor: BatteryMonitor!
-    private var downloadsMonitor: DownloadsMonitor!
+    private var downloadsMonitor: FolderWatcher!
 
     init(
         settings: AppSettings,
@@ -317,9 +314,11 @@ final class ActivityMonitors {
                 self?.activities.post(.charging(percent: percent), duration: Self.chargingDuration)
             }
         }, reportError: reportError)
-        downloadsMonitor = DownloadsMonitor(onDownload: { [weak self] entry, url in
-            // Photos and Mail drops that Continent saved itself aren't downloads.
-            guard !SavedByContinent.shared.consume(url) else { return }
+        let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
+        downloadsMonitor = FolderWatcher(folder: downloads, onArrival: { [weak self] arrived in
+            // Photos and Mail drops and file actions that Continent saved itself aren't downloads.
+            let downloaded = arrived.filter { !SavedByContinent.shared.consume(downloads.appendingPathComponent($0.name)) }
+            guard let entry = downloaded.last else { return }
             self?.activities.post(
                 .download(fileName: entry.name, byteCount: entry.byteCount, folderName: "Downloads"),
                 duration: Self.downloadDuration

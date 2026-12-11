@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shelf: ShelfServices!
     private var islands: IslandManager!
     private var monitors: ActivityMonitors!
+    private var trackedFolders: TrackedFolders!
     private var statusItem: NSStatusItem!
     private var settingsWindow: SettingsWindowController!
 
@@ -34,6 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.islands.showError(message)
             }
         )
+        trackedFolders = TrackedFolders(settings: settings, store: store, reportError: { [weak self] message in
+            NSLog("Continent: \(message)")
+            self?.islands.showError(message)
+        })
         settingsWindow = SettingsWindowController(
             settings: settings,
             store: store,
@@ -43,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         islands.rebuild()
         monitors.apply()
+        trackedFolders.start()
         shelf.apply()
         setUpStatusItem()
         do {

@@ -25,6 +25,8 @@ final class IslandModel {
     var errorMessage: String?
     /// Pinned folder tiles in SwiftUI global coordinates, for drops SwiftUI doesn't route.
     var pinnedTileFrames: [URL: CGRect] = [:]
+    /// Tray item tiles in SwiftUI global coordinates, keyed by item id, for reordering.
+    var itemTileFrames: [String: CGRect] = [:]
 
     init(layout: IslandLayout, settings: AppSettings, shelf: ShelfServices, activities: ActivityCenter, nowPlaying: NowPlayingStore) {
         self.layout = layout
@@ -335,8 +337,14 @@ extension IslandController: IslandDropTarget {
     }
 
     func dropFiles(_ urls: [URL], at point: CGPoint) -> Bool {
+        let ids = urls.map(\.standardizedFileURL.path)
+        let inTray = Set(store.items.map(\.id))
         if let folder = pinnedFolder(at: point) {
             copy(urls, into: folder)
+        } else if !ids.isEmpty && ids.allSatisfy(inTray.contains) {
+            // Tiles dragged back onto the tray: move them to where they were dropped.
+            let midpoints = store.items.map { Double(model.itemTileFrames[$0.id]?.midX ?? -.infinity) }
+            store.move(ids, toSlot: TrayOrder.slot(forDropAt: Double(point.x), tileMidpoints: midpoints))
         } else {
             addToTray(urls)
         }
@@ -407,6 +415,28 @@ enum FolderPicker {
         for url in panel.urls {
             do {
                 try store.pin(url)
+            } catch {
+                messages.append(error.localizedDescription)
+            }
+        }
+        return messages.isEmpty ? nil : messages.joined(separator: " ")
+    }
+
+    /// Shows a folder picker and tracks the choices. Returns an error message, or nil.
+    static func pickAndTrack(into settings: AppSettings) -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Track"
+        panel.message = "New files in tracked folders are added to the tray as they arrive."
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return nil }
+
+        var messages: [String] = []
+        for url in panel.urls {
+            do {
+                try settings.track(url)
             } catch {
                 messages.append(error.localizedDescription)
             }

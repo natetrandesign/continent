@@ -20,7 +20,7 @@ public enum TrayError: LocalizedError, Equatable, Sendable {
         switch self {
         case .notAFile(let name): "\(name) isn't a file on this Mac."
         case .missing(let name): "\(name) no longer exists."
-        case .notAFolder(let name): "\(name) isn't a folder, so it can't be pinned."
+        case .notAFolder(let name): "\(name) isn't a folder."
         }
     }
 }
@@ -82,6 +82,38 @@ public final class TrayStore {
 
     public func remove(_ item: TrayItem) {
         items.removeAll { $0.id == item.id }
+        save()
+    }
+
+    /// Moves the items with `ids` so they sit before the item now at `slot` (0...items.count),
+    /// keeping their order. A slot past the end moves them to the end.
+    public func move(_ ids: [String], toSlot slot: Int) {
+        let moving = Set(ids)
+        let moved = items.filter { moving.contains($0.id) }
+        guard !moved.isEmpty else { return }
+        // The first item at or after the slot that isn't moving anchors the insertion.
+        let anchor = items.indices.contains(slot)
+            ? items[slot...].first { !moving.contains($0.id) }?.id
+            : nil
+        var rest = items.filter { !moving.contains($0.id) }
+        let index = anchor.flatMap { id in rest.firstIndex { $0.id == id } } ?? rest.count
+        rest.insert(contentsOf: moved, at: index)
+        guard rest != items else { return }
+        items = rest
+        save()
+    }
+
+    /// Points an item at a file's new location (after a rename), keeping its place.
+    public func replace(_ old: URL, with new: URL) {
+        // Standardize through the parent: `standardizedFileURL` only drops "/private" from a
+        // path that exists, and the old name is gone after a rename.
+        let oldID = old.deletingLastPathComponent().standardizedFileURL
+            .appendingPathComponent(old.lastPathComponent).path
+        let replacement = TrayItem(url: new.standardizedFileURL)
+        guard items.contains(where: { $0.id == oldID }) else { return }
+        // If the new location was already in the tray, keep only the renamed tile.
+        items.removeAll { $0.id == replacement.id && $0.id != oldID }
+        if let index = items.firstIndex(where: { $0.id == oldID }) { items[index] = replacement }
         save()
     }
 
@@ -149,5 +181,14 @@ public final class TrayStore {
     private func save() {
         defaults.set(items.map(\.url.path), forKey: Keys.items)
         defaults.set(pinnedFolders.map(\.path), forKey: Keys.pinnedFolders)
+    }
+}
+
+/// Where a tile dropped back onto the tray lands.
+public enum TrayOrder {
+    /// The slot for a drop at `x`, given each tile's horizontal midpoint in tray order:
+    /// before the first tile whose middle is right of the drop.
+    public static func slot(forDropAt x: Double, tileMidpoints: [Double]) -> Int {
+        tileMidpoints.firstIndex { $0 > x } ?? tileMidpoints.count
     }
 }

@@ -25,7 +25,7 @@ Full feature list and phases: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 What Phase 2 does not do yet: replace the system volume HUD (needs Accessibility access), brightness, AirPods battery, an output device picker, a waveform that follows the real audio, or two activities at once. See the roadmap.
 
-## Phase 3 (current): the shelf
+## Phase 3: the shelf
 
 Open the island and switch from **Tray** to **Shelf**, or press **Control-Option-V** from any app. Widgets sit side by side; add, remove and reorder them in Settings.
 
@@ -35,6 +35,22 @@ Open the island and switch from **Tray** to **Shelf**, or press **Control-Option
 - **System:** CPU (with a small graph), memory used as Activity Monitor counts it (app, wired and compressed memory; hover for the split), free disk space, and network speed.
 - **Focus timer:** 25 minutes of focus, then a 5-minute break, with a chime at the end.
 - **Stay awake:** keeps the display from sleeping for 1 hour, 3 hours, or until you turn it off.
+
+## Phase 4 (current): file actions
+
+Right-click a file in the tray:
+
+- **Rename…** renames the file where it is, with the name before the extension selected. It never replaces another file.
+- **Compress to ZIP** and **Unzip**, the same way Finder and Archive Utility do it: a folder zips under its own name, and an archive with one item inside unzips to that item, several to a folder.
+- **Make image smaller** saves a lighter copy (JPEG and HEIC stay in their format; other images become JPEG, or HEIC when they have transparency). **Make PDF smaller** uses macOS's own Reduce File Size filter, the one Preview uses. If the result wouldn't be smaller, nothing is saved and you're told so.
+- **Convert to** JPEG, PNG or HEIC.
+
+Results are saved next to the original, which is never changed, and added to the front of the tray. Name clashes get numbered names. A tile shows what it's doing while an action runs.
+
+- **Reorder** the tray by dragging a tile back onto it, where you want it.
+- **Tracked folders** (Settings): new files arriving in a tracked folder are added to the tray, such as screenshots on the Desktop. New empty folders are skipped.
+
+What Phase 4 does not do yet: screenshots and screen recording with an editor, sharing by link, and acting on several files at once.
 
 ## Build and run
 
@@ -56,8 +72,8 @@ swift build && .build/debug/Continent --render-previews /tmp/continent-previews
 
 ## Layout
 
-- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings, the activity queue, battery and download rules, and the shelf logic in `Shelf/` (layout, clipboard history, stats math, weather parsing, focus timer). No UI, fully unit tested.
-- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value. `Activities/` holds the Music, Spotify, CoreAudio, battery and Downloads watchers. `Shelf/` holds the widget services and views, and `HotKeys.swift` the Control-Option-V shortcut.
+- `Sources/ContinentCore`: notch geometry, tray state, file copying, settings, the activity queue, battery and download rules, the shelf logic in `Shelf/` (layout, clipboard history, stats math, weather parsing, focus timer), and the file actions in `Files/`. No UI, fully unit tested.
+- `Sources/Continent`: the AppKit and SwiftUI app. `IslandStyle.swift` holds every tunable size, color, and animation value. `Activities/` holds the Music, Spotify, CoreAudio, battery and Downloads watchers. `Shelf/` holds the widget services and views, `HotKeys.swift` the Control-Option-V shortcut, `FileActionRunner.swift` runs file actions off the main thread, and `TrackedFolders.swift` watches tracked folders.
 - `Tests/ContinentCoreTests`: Swift Testing suites.
 
 ## Stack

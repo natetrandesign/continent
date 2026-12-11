@@ -169,6 +169,11 @@ struct TrayPanelView: View {
                         actions: actions,
                         store: store
                     )
+                    // Dropping a tile back on the tray moves it; the drop code needs the frames.
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        model.itemTileFrames[item.id] = frame
+                    }
+                    .onDisappear { model.itemTileFrames[item.id] = nil }
                 }
             }
             .padding(.leading, model.nowPlaying.current == nil ? IslandStyle.sideInset : 8)
@@ -203,6 +208,7 @@ struct TrayTile: View {
     @State private var hovering = false
     /// True from the first drag movement until SwiftUI ends or cancels the gesture.
     @GestureState private var dragStarted = false
+    private let runner = FileActionRunner.shared
 
     /// On a disk that isn't plugged in. Kept in the tray, shown dimmed.
     private var isOffline: Bool { store.isOnDisconnectedVolume(url) }
@@ -261,6 +267,20 @@ struct TrayTile: View {
                 .padding(4)
             }
         }
+        .overlay {
+            if let progress = runner.progress(for: url) {
+                RoundedRectangle(cornerRadius: IslandStyle.tileRadius)
+                    .fill(Color.black.opacity(0.85))
+                    .overlay {
+                        VStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text(progress)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(IslandStyle.primaryText)
+                        }
+                    }
+            }
+        }
         .opacity(isOffline ? 0.45 : 1)
         .contentShape(RoundedRectangle(cornerRadius: IslandStyle.tileRadius))
         .onHover { hovering = $0 }
@@ -286,12 +306,43 @@ struct TrayTile: View {
                     do { try store.pin(url) } catch { actions.showError(error.localizedDescription) }
                 }
             }
+            if kind == .file && !isOffline {
+                Divider()
+                Button("Rename…") {
+                    runner.rename(url, store: store, report: actions.showError)
+                }
+                fileActionItems
+            }
             Divider()
             Button(kind == .pinnedFolder ? "Unpin folder" : "Remove from tray", action: onRemove)
         }
         .help(isOffline ? "\(url.path)\nIts disk isn't connected." : url.path)
 
         tile
+    }
+}
+
+extension TrayTile {
+    /// Zip, unzip, compress and convert, whichever fit this file. Conversions go in a submenu.
+    @ViewBuilder var fileActionItems: some View {
+        let available = FileActions.available(for: url)
+        let conversions = available.filter { if case .convertImage = $0 { true } else { false } }
+        ForEach(available.filter { !conversions.contains($0) }, id: \.self) { action in
+            Button(action.title) { run(action) }
+        }
+        if !conversions.isEmpty {
+            Menu("Convert to") {
+                ForEach(conversions, id: \.self) { action in
+                    if case .convertImage(let format) = action {
+                        Button(format.title) { run(action) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func run(_ action: FileAction) {
+        runner.run(action, on: url, store: store, report: actions.showError)
     }
 }
 

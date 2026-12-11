@@ -15,6 +15,7 @@ public final class AppSettings {
         public static let weatherPlace = "settings.weather.place"
         public static let temperatureUnit = "settings.weather.unit"
         public static let weatherRefreshMinutes = "settings.weather.refreshMinutes"
+        public static let trackedFolders = "settings.trackedFolders"
     }
 
     public static let defaultHoverDelay: Double = 0.15
@@ -78,6 +79,26 @@ public final class AppSettings {
         didSet { defaults.set(weatherRefreshMinutes, forKey: Keys.weatherRefreshMinutes) }
     }
 
+    /// Folders whose new files are added to the tray as they arrive.
+    public private(set) var trackedFolders: [URL] {
+        didSet { defaults.set(trackedFolders.map(\.path), forKey: Keys.trackedFolders) }
+    }
+
+    /// Starts tracking a folder. Throws if it isn't an existing folder.
+    public func track(_ folder: URL, fileManager: FileManager = .default) throws {
+        let standardized = folder.standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: standardized.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw TrayError.notAFolder(standardized.lastPathComponent)
+        }
+        guard !trackedFolders.contains(where: { $0.path == standardized.path }) else { return }
+        trackedFolders.append(standardized)
+    }
+
+    public func untrack(_ folder: URL) {
+        trackedFolders.removeAll { $0.path == folder.standardizedFileURL.path }
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         hoverDelay = defaults.object(forKey: Keys.hoverDelay) as? Double ?? Self.defaultHoverDelay
@@ -90,5 +111,7 @@ public final class AppSettings {
         weatherPlace = defaults.data(forKey: Keys.weatherPlace).flatMap { try? JSONDecoder().decode(WeatherPlace.self, from: $0) }
         temperatureUnit = defaults.string(forKey: Keys.temperatureUnit).flatMap(TemperatureUnit.init(rawValue:)) ?? .localDefault
         weatherRefreshMinutes = defaults.object(forKey: Keys.weatherRefreshMinutes) as? Int ?? 30
+        trackedFolders = (defaults.stringArray(forKey: Keys.trackedFolders) ?? [])
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 }
