@@ -112,13 +112,12 @@ Deferred:
 - [x] Track-change title card, paused art lingers 10 seconds, scrub bar
 - [x] Weather hourly and five-day, cached offline
 - [x] Notes: Markdown files, shelf card, editor, Control-Option-N
-- [x] Messages: heads-up, thread, reply, mute, 2FA copy, hidden on lock
+- Messages: built, then removed 2026-12-11 at Nathan's request
 - [x] Claude Code sessions and approvals through command hooks
 - [ ] Real-audio visualizer (needs a system audio tap and permission)
 - [ ] AirPlay output picker
 - [ ] Rich Markdown rendering in notes
 - [ ] Codex sessions
-- [ ] Hide message text while screen sharing
 
 ### Phase 5: the Droplets (plug-in modules)
 

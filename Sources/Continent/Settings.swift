@@ -130,6 +130,7 @@ struct SettingsView: View {
                 }
                 Toggle("Show the island on displays without a notch", isOn: $settings.showOnDisplaysWithoutNotch)
                     .onChange(of: settings.showOnDisplaysWithoutNotch) { onDisplaysChanged() }
+                AccentPicker(settings: settings)
             }
 
             Section {
@@ -147,30 +148,6 @@ struct SettingsView: View {
                 Text("Live activities")
             } footer: {
                 Text("macOS asks once for permission to control Music and Spotify, to read your Downloads folder, and to use Bluetooth.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                Toggle("Show new messages", isOn: $settings.showMessages)
-                    .onChange(of: settings.showMessages) { shelf.apply() }
-                if settings.showMessages {
-                    Toggle("Hide message text", isOn: $settings.hideMessageText)
-                    if let error = shelf.messages.errorMessage {
-                        Text(error).foregroundStyle(.red).font(.callout)
-                    }
-                    HStack {
-                        Button("Open Full Disk Access", action: MessagesFeed.openFullDiskAccessSettings)
-                        if !settings.mutedChats.isEmpty {
-                            Button("Unmute \(settings.mutedChats.count) muted chat\(settings.mutedChats.count == 1 ? "" : "s")") {
-                                settings.mutedChats = []
-                            }
-                        }
-                    }
-                }
-            } header: {
-                Text("Messages")
-            } footer: {
-                Text("Continent reads the Messages database on this Mac, read-only, which needs Full Disk Access for Continent. Message text is kept in memory only and never leaves this Mac. Replies are sent through the Messages app, which macOS asks you to allow once.")
                     .foregroundStyle(.secondary)
             }
 
@@ -429,5 +406,53 @@ struct SettingsView: View {
     private func refreshLoginItem() {
         openAtLogin = LoginItem.isOn
         loginNote = LoginItem.note
+    }
+}
+
+/// Presets plus a hex field for the color progress rings and charging use.
+private struct AccentPicker: View {
+    @Bindable var settings: AppSettings
+    @State private var hexText = ""
+    @State private var hexError: String?
+
+    var body: some View {
+        LabeledContent("Accent color") {
+            VStack(alignment: .trailing, spacing: 4) {
+                HStack(spacing: 6) {
+                    ForEach(AccentColor.presets, id: \.hex) { preset in
+                        Button {
+                            settings.accentHex = preset.hex
+                            hexText = preset.hex
+                            hexError = nil
+                        } label: {
+                            Circle()
+                                .fill(Color(accentHex: preset.hex))
+                                .frame(width: 16, height: 16)
+                                .overlay(Circle().strokeBorder(.primary.opacity(settings.accentHex == preset.hex ? 0.8 : 0), lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                        .help(preset.name)
+                        .accessibilityLabel(preset.name)
+                    }
+                    TextField("#RRGGBB", text: $hexText)
+                        .frame(width: 80)
+                        .onSubmit(applyHex)
+                }
+                if let hexError {
+                    Text(hexError).font(.caption).foregroundStyle(.red)
+                }
+            }
+        }
+        .onAppear { hexText = settings.accentHex }
+    }
+
+    private func applyHex() {
+        guard let hex = AccentColor.normalized(hexText) else {
+            hexError = "Use six hex digits, like #E6C76E."
+            return
+        }
+        settings.accentHex = hex
+        hexText = hex
+        hexError = nil
     }
 }

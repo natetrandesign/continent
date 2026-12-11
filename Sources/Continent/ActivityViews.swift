@@ -7,6 +7,7 @@ struct CollapsedActivityView: View {
     let activity: LiveActivity
     let layout: IslandLayout
     var actions: IslandActions? = nil
+    @Environment(\.islandAccent) private var accent
 
     var body: some View {
         switch activity.content {
@@ -30,17 +31,10 @@ struct CollapsedActivityView: View {
                     .frame(width: 20, height: 14)
             }
         case .batteryFull:
-            PeekRow(layout: layout) {
-                Image(systemName: "battery.100percent")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(IslandStyle.positive)
-                Text("Fully charged")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.primaryText)
-                Spacer(minLength: 8)
-                Text("Full")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.positive)
+            StatusWings(layout: layout, help: "Fully charged") {
+                BatteryGlyph(percent: 100, color: IslandStyle.positive)
+            } value: {
+                TintedValue(text: "Full", tint: IslandStyle.positive)
             }
         case .downloadProgress(let progress):
             HStack(spacing: 0) {
@@ -56,34 +50,14 @@ struct CollapsedActivityView: View {
             .frame(height: layout.topBarHeight)
             .help(DownloadText.summary(progress))
         case .headphones(let battery):
-            PeekRow(layout: layout) {
+            StatusWings(layout: layout, help: "\(battery.name) connected") {
                 Image(systemName: battery.model.symbolName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(IslandStyle.primaryText)
-                Text(battery.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.primaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                HeadphoneLevels(battery: battery)
-            }
-        case .message(let message):
-            PeekRow(layout: layout) {
-                Avatar(initials: message.initials, size: 28)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(message.groupName.map { "\(message.sender) in \($0)" } ?? message.sender)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(IslandStyle.primaryText)
-                        .lineLimit(1)
-                    Text(message.preview ?? "New message")
-                        .font(.system(size: 11))
-                        .foregroundStyle(IslandStyle.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                if message.count > 1 {
-                    CountBadge(count: message.count)
-                }
+            } value: {
+                let level = battery.summary
+                TintedValue(text: level.map { "\($0)%" } ?? "--",
+                            tint: (level ?? 100) <= 20 ? IslandStyle.danger : IslandStyle.primaryText)
             }
         case .agentApproval(let request):
             PeekRow(layout: layout) {
@@ -135,51 +109,27 @@ struct CollapsedActivityView: View {
                     .frame(width: 44, alignment: .trailing)
             }
         case .batteryLow(let percent):
-            PeekRow(layout: layout) {
-                Image(systemName: percent <= 10 ? "battery.0percent" : "battery.25percent")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(IslandStyle.danger)
-                Text("Battery low")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.primaryText)
-                Spacer(minLength: 8)
-                Text("\(percent)%")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.danger)
-                    .monospacedDigit()
+            StatusWings(layout: layout, help: "Battery low") {
+                BatteryGlyph(percent: percent, color: IslandStyle.danger)
+            } value: {
+                TintedValue(text: "\(percent)%", tint: IslandStyle.danger)
             }
         case .charging(let percent):
-            PeekRow(layout: layout) {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.positive)
-                Text("Charging")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.primaryText)
-                Spacer(minLength: 8)
-                Text("\(percent)%")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(IslandStyle.secondaryText)
-                    .monospacedDigit()
+            StatusWings(layout: layout, help: "Charging") {
+                BatteryGlyph(percent: percent, color: accent, charging: true)
+            } value: {
+                TintedValue(text: "\(percent)%", tint: accent)
             }
         case .download(let fileName, let byteCount, let folderName):
-            PeekRow(layout: layout) {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 16, weight: .semibold))
+            // The progress ring's finish: the file's icon and a check, for a moment.
+            StatusWings(layout: layout,
+                        help: "\(fileName), \(ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)) in \(folderName)") {
+                Image(systemName: "arrow.down.doc.fill")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(IslandStyle.primaryText)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(fileName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(IslandStyle.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text("\(ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)) in \(folderName)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(IslandStyle.secondaryText)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 12, weight: .bold))
+            } value: {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(IslandStyle.positive)
             }
         case .trayAdded(let firstName, let count):
@@ -298,9 +248,6 @@ struct CompactCapsule: View {
             case .headphones(let battery):
                 symbol(battery.model.symbolName)
                 value(battery.summary.map { "\($0)%" } ?? "--")
-            case .message(let message):
-                Avatar(initials: message.initials, size: glyphSize)
-                CountBadge(count: message.count)
             case .agentApproval:
                 symbol("terminal", color: IslandStyle.claudeCoral)
                 PulsingDot(color: IslandStyle.statusWarn)
@@ -330,6 +277,7 @@ struct CompactCapsule: View {
 struct ProgressRing: View {
     let fraction: Double?
     @State private var spinning = false
+    @Environment(\.islandAccent) private var accent
 
     var body: some View {
         ZStack {
@@ -337,47 +285,19 @@ struct ProgressRing: View {
             if let fraction {
                 Circle()
                     .trim(from: 0, to: fraction)
-                    .stroke(IslandStyle.primaryText, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.easeOut(duration: 0.3), value: fraction)
             } else {
                 Circle()
                     .trim(from: 0, to: 0.28)
-                    .stroke(IslandStyle.primaryText, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(spinning ? 360 : 0))
                     .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: spinning)
                     .onAppear { spinning = true }
             }
         }
         .accessibilityLabel(fraction.map { "\(Int($0 * 100)) percent downloaded" } ?? "Downloading")
-    }
-}
-
-/// Initials in a circle, for message senders.
-struct Avatar: View {
-    let initials: String
-    let size: CGFloat
-
-    var body: some View {
-        Text(initials)
-            .font(.system(size: size * 0.4, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Circle().fill(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.35)], startPoint: .top, endPoint: .bottom)))
-            .accessibilityHidden(true)
-    }
-}
-
-struct CountBadge: View {
-    let count: Int
-
-    var body: some View {
-        Text("\(count)")
-            .font(.system(size: 10, weight: .bold).monospacedDigit())
-            .foregroundStyle(.white)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 16, minHeight: 16)
-            .background(Capsule().fill(IslandStyle.messageBlue))
     }
 }
 
@@ -523,6 +443,72 @@ struct UsageLowWings: View {
         }
         .frame(height: layout.topBarHeight)
         .help("\(provider.name) has \(leftPercent)% left in a plan window.")
+    }
+}
+
+/// A status beside the camera: an icon in the left wing, a short tinted value in the right.
+struct StatusWings<Icon: View, Value: View>: View {
+    let layout: IslandLayout
+    let help: String
+    @ViewBuilder let icon: Icon
+    @ViewBuilder let value: Value
+
+    var body: some View {
+        HStack(spacing: 0) {
+            icon.frame(width: IslandMetrics.statusWingWidth)
+            Color.clear.frame(width: layout.collapsedRect.width)
+            value.frame(width: IslandMetrics.statusWingWidth)
+        }
+        .frame(height: layout.topBarHeight)
+        .help(help)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(help)
+    }
+}
+
+/// A short value in a capsule tinted with its color.
+struct TintedValue: View {
+    let text: String
+    let tint: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .background(Capsule().fill(tint.opacity(0.18)))
+    }
+}
+
+/// A battery outline filled to its level, with a bolt while charging.
+struct BatteryGlyph: View {
+    let percent: Int
+    let color: Color
+    var charging = false
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3.5)
+                    .strokeBorder(IslandStyle.secondaryText, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(color)
+                    .frame(width: max(2, 19 * CGFloat(min(100, max(0, percent))) / 100))
+                    .padding(2)
+                if charging {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 1)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(width: 25, height: 12)
+            RoundedRectangle(cornerRadius: 1).fill(IslandStyle.secondaryText).frame(width: 2, height: 4)
+        }
+        .accessibilityHidden(true)
     }
 }
 

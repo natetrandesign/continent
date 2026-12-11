@@ -340,7 +340,8 @@ final class ActivityMonitors {
     static let volumeDuration: TimeInterval = 1.5
     static let batteryLowDuration: TimeInterval = 6
     static let chargingDuration: TimeInterval = 3
-    static let downloadDuration: TimeInterval = 4
+    /// The ring turns into a check for this long, then the wing steps aside.
+    static let downloadDuration: TimeInterval = 2
     static let fullDuration: TimeInterval = 3
     static let headphonesDuration: TimeInterval = 3
 

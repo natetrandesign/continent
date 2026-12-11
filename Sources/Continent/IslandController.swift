@@ -9,8 +9,6 @@ enum IslandPage: CaseIterable {
     case murmur
     case shelf
     case music
-    /// A tab only while Messages is turned on in Settings.
-    case messages
     /// No tab: opened from the Notes card, the menu bar or the shortcut.
     case notes
 }
@@ -52,7 +50,7 @@ struct IslandActions {
     var showError: (String) -> Void
     var media: (MediaController.Command, MediaSource) -> Void
     var showPage: (IslandPage) -> Void = { _ in }
-    /// Notes and the Messages reply field need the keyboard. Asked for only while they show.
+    /// Notes needs the keyboard. Asked for only while it shows.
     var allowTyping: (Bool) -> Void = { _ in }
 }
 
@@ -218,9 +216,15 @@ final class IslandController {
 
     /// A heads-up about a section opens the island on that section.
     private func openOnHeadsUpSection() {
-        guard !model.isDropTargeted, let current = model.activities.current, current.isTransient else { return }
+        guard !model.isDropTargeted, let current = model.activities.current else { return }
+        // A download opens on the tray, where its row has Reveal and Open, even mid-download.
+        if current.kind == .download {
+            model.page = .tray
+            return
+        }
+        guard current.isTransient else { return }
         switch current.kind {
-        case .trayAdded: model.page = .tray
+        case .trayAdded, .download: model.page = .tray
         case .pasteFailed: model.page = .murmur
         default: break
         }
@@ -238,7 +242,7 @@ final class IslandController {
         withAnimation(IslandStyle.spring) { model.isExpanded = true }
     }
 
-    /// Lets the island take keystrokes, for Notes and the Messages reply field.
+    /// Lets the island take keystrokes, for Notes.
     private func setTyping(_ allow: Bool) {
         guard panel.acceptsTyping != allow else { return }
         panel.acceptsTyping = allow
@@ -432,7 +436,7 @@ final class IslandPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
     }
 
-    /// Key only while Notes or the Messages reply field is open. Otherwise never: a key panel
+    /// Key only while Notes is open. Otherwise never: a key panel
     /// takes the user's keystrokes even while their own app stays frontmost (a file drag
     /// reaching the island used to do this). Buttons, menus and drops all work without it.
     var acceptsTyping = false

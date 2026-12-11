@@ -80,14 +80,7 @@ struct ShelfCard<Content: View, Accessory: View>: View {
         }
         .padding(12)
         .frame(width: width, height: IslandStyle.shelfCardHeight, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: IslandStyle.tileRadius, style: .continuous)
-                .fill(IslandStyle.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: IslandStyle.tileRadius, style: .continuous)
-                .strokeBorder(IslandStyle.border, lineWidth: 1)
-        )
+        .islandCard(radius: IslandStyle.tileRadius)
     }
 }
 
@@ -408,46 +401,48 @@ struct BatteriesCard: View {
 
     var body: some View {
         ShelfCard(title: "Batteries", width: 300) {
-            Button(action: BatteriesFeed.openBatterySettings) {
-                Image(systemName: "gearshape").font(.system(size: 10, weight: .semibold))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(IslandStyle.secondaryText)
-            .help("Battery settings, including Low Power Mode")
+            EmptyView()
         } content: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if let mac = feed.mac {
-                    HStack(spacing: 6) {
-                        Image(systemName: mac.isCharging ? "battery.100percent.bolt" : "laptopcomputer")
-                            .font(.system(size: 12))
-                            .foregroundStyle(mac.percent <= 20 && mac.onBattery ? IslandStyle.danger : IslandStyle.primaryText)
-                            .frame(width: 20)
-                        Text("Mac")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(IslandStyle.primaryText)
+                    HStack(spacing: 8) {
+                        BatteryGlyph(percent: mac.percent,
+                                     color: mac.percent <= 20 && mac.onBattery ? IslandStyle.danger : IslandStyle.primaryText,
+                                     charging: mac.isCharging)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Mac  \(mac.percent)%")
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(IslandStyle.primaryText)
+                            Text(macDetail(mac))
+                                .font(.system(size: 11))
+                                .foregroundStyle(IslandStyle.secondaryText)
+                                .lineLimit(1)
+                        }
                         Spacer(minLength: 4)
-                        Text(macDetail(mac))
-                            .font(.system(size: 11))
-                            .foregroundStyle(IslandStyle.secondaryText)
-                            .lineLimit(1)
-                        Text("\(mac.percent)%")
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(IslandStyle.primaryText)
+                        // Switching Low Power Mode needs admin rights, so this opens the setting.
+                        Button(mac.lowPowerMode ? "Low Power On" : "Low Power Off", action: BatteriesFeed.openBatterySettings)
+                            .buttonStyle(IslandTextButtonStyle())
+                            .help("Low Power Mode is \(mac.lowPowerMode ? "on" : "off"). Opens Battery settings to change it.")
                     }
-                    .help(mac.lowPowerMode ? "Low Power Mode is on." : "Low Power Mode is off.")
                 }
-                ForEach(feed.headphones.prefix(2), id: \.name) { battery in
-                    HStack(spacing: 6) {
+                ForEach(feed.headphones.prefix(1), id: \.name) { battery in
+                    HStack(spacing: 8) {
                         Image(systemName: battery.model.symbolName)
-                            .font(.system(size: 12))
+                            .font(.system(size: 13))
                             .foregroundStyle(IslandStyle.primaryText)
-                            .frame(width: 20)
+                            .frame(width: 28)
                         Text(battery.name)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(IslandStyle.primaryText)
                             .lineLimit(1)
                         Spacer(minLength: 4)
-                        HeadphoneLevels(battery: battery)
+                        if battery.left != nil || battery.right != nil || battery.caseLevel != nil {
+                            LevelRing(label: "L", percent: battery.left)
+                            LevelRing(label: "R", percent: battery.right)
+                            LevelRing(label: "Case", percent: battery.caseLevel)
+                        } else {
+                            LevelRing(label: "", percent: battery.main)
+                        }
                     }
                 }
                 if feed.mac == nil && feed.headphones.isEmpty {
@@ -460,7 +455,6 @@ struct BatteriesCard: View {
 
     private func macDetail(_ mac: MacBatteryStatus) -> String {
         var parts: [String] = []
-        if mac.lowPowerMode { parts.append("Low Power") }
         if let minutes = mac.minutesLeft {
             let time = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
             parts.append(mac.isCharging ? "\(time) to full" : "\(time) left")
@@ -621,5 +615,37 @@ struct StayAwakeCard: View {
                 Note(error, color: IslandStyle.danger)
             }
         }
+    }
+}
+
+/// A small ring filled to a battery level, with its label under it.
+struct LevelRing: View {
+    let label: String
+    let percent: Int?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.14), lineWidth: 2.5)
+                if let percent {
+                    Circle()
+                        .trim(from: 0, to: CGFloat(percent) / 100)
+                        .stroke(percent <= 20 ? IslandStyle.danger : IslandStyle.positive,
+                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                Text(percent.map { "\($0)" } ?? "--")
+                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(IslandStyle.primaryText)
+            }
+            .frame(width: 24, height: 24)
+            if !label.isEmpty {
+                Text(label)
+                    .font(.system(size: 9))
+                    .foregroundStyle(IslandStyle.secondaryText)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label) \(percent.map { "\($0) percent" } ?? "unknown")")
     }
 }

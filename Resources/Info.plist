@@ -25,11 +25,9 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Continent shows what's playing in Music and Spotify, controls playback, and sends your replies through Messages.</string>
+	<string>Continent shows what's playing in Music and Spotify, and controls playback.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Continent shows your headphones' battery when they connect.</string>
-	<key>NSContactsUsageDescription</key>
-	<string>Continent shows contact names instead of phone numbers for new messages.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Continent shows your next events on the shelf.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>

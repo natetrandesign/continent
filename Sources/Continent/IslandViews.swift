@@ -69,6 +69,7 @@ struct IslandRootView: View {
         .animation(IslandStyle.spring, value: presentation)
         .animation(IslandStyle.spring, value: model.activities.seats.map(\.kind))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.islandAccent, Color(accentHex: model.settings.accentHex))
     }
 }
 
@@ -111,10 +112,6 @@ struct TrayPanelView: View {
         case .murmur: MurmurSection(feed: model.shelf.murmur)
         case .shelf: ShelfView(settings: model.settings, services: model.shelf, actions: actions)
         case .music: MusicSection(model: model, actions: actions)
-        case .messages:
-            MessagesSection(feed: model.shelf.messages, settings: model.settings, openSettings: actions.openSettings)
-                .onAppear { actions.allowTyping(model.settings.showMessages) }
-                .onDisappear { actions.allowTyping(false) }
         case .notes:
             NotesSection(feed: model.shelf.notes)
                 .onAppear { actions.allowTyping(true) }
@@ -147,8 +144,6 @@ struct TrayPanelView: View {
             case .shelf:
                 BandButton(title: "Edit", help: "Choose the shelf's widgets in Settings", action: actions.openSettings)
             case .music:
-                EmptyView()
-            case .messages:
                 EmptyView()
             case .notes:
                 IslandIconButton(systemName: "square.and.pencil", help: "New note", action: model.shelf.notes.newNote)

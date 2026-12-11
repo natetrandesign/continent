@@ -17,10 +17,8 @@ public final class AppSettings {
         public static let weatherRefreshMinutes = "settings.weather.refreshMinutes"
         public static let trackedFolders = "settings.trackedFolders"
         public static let showHeadphones = "settings.activities.headphones"
-        public static let showMessages = "settings.messages.enabled"
-        public static let hideMessageText = "settings.messages.hideText"
-        public static let mutedChats = "settings.messages.muted"
         public static let showAgents = "settings.agents.enabled"
+        public static let accentHex = "settings.accent"
         public static let notesFolder = "settings.notes.folder"
         public static let weatherCache = "settings.weather.cache"
     }
@@ -64,19 +62,9 @@ public final class AppSettings {
         didSet { defaults.set(showHeadphones, forKey: Keys.showHeadphones) }
     }
 
-    /// New messages in the island. Off until turned on: it needs Full Disk Access.
-    public var showMessages: Bool {
-        didSet { defaults.set(showMessages, forKey: Keys.showMessages) }
-    }
-
-    /// Show only who wrote, never what they wrote.
-    public var hideMessageText: Bool {
-        didSet { defaults.set(hideMessageText, forKey: Keys.hideMessageText) }
-    }
-
-    /// Chats that never show in the island, by chat id.
-    public var mutedChats: [String] {
-        didSet { defaults.set(mutedChats, forKey: Keys.mutedChats) }
+    /// The color every live activity uses for progress and charging, as "#RRGGBB".
+    public var accentHex: String {
+        didSet { defaults.set(accentHex, forKey: Keys.accentHex) }
     }
 
     /// Claude Code sessions in the island (needs the hooks installed from Settings).
@@ -161,14 +149,42 @@ public final class AppSettings {
         temperatureUnit = defaults.string(forKey: Keys.temperatureUnit).flatMap(TemperatureUnit.init(rawValue:)) ?? .localDefault
         weatherRefreshMinutes = defaults.object(forKey: Keys.weatherRefreshMinutes) as? Int ?? 30
         showHeadphones = defaults.object(forKey: Keys.showHeadphones) as? Bool ?? true
-        showMessages = defaults.object(forKey: Keys.showMessages) as? Bool ?? false
-        // On by default: a heads-up can land mid screen share, and macOS gives no reliable way to tell.
-        hideMessageText = defaults.object(forKey: Keys.hideMessageText) as? Bool ?? true
-        mutedChats = defaults.stringArray(forKey: Keys.mutedChats) ?? []
         showAgents = defaults.object(forKey: Keys.showAgents) as? Bool ?? true
+        accentHex = defaults.string(forKey: Keys.accentHex).flatMap(AccentColor.normalized) ?? AccentColor.presets[0].hex
         notesFolder = defaults.string(forKey: Keys.notesFolder).map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? NotesStore.defaultFolder
         trackedFolders = (defaults.stringArray(forKey: Keys.trackedFolders) ?? [])
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+}
+
+/// The accent presets and hex parsing for the accent color setting.
+public enum AccentColor {
+    public struct Preset: Equatable, Sendable {
+        public let name: String
+        public let hex: String
+    }
+
+    public static let presets: [Preset] = [
+        Preset(name: "Blue", hex: "#0A84FF"),
+        Preset(name: "Gold", hex: "#E6C76E"),
+        Preset(name: "Green", hex: "#30D158"),
+        Preset(name: "Orange", hex: "#FF9F0A"),
+        Preset(name: "Pink", hex: "#FF375F"),
+        Preset(name: "Purple", hex: "#BF5AF2"),
+    ]
+
+    /// "#RRGGBB" in capitals for a valid 6-digit hex (with or without "#"), otherwise nil.
+    public static func normalized(_ text: String) -> String? {
+        var hex = text.trimmingCharacters(in: .whitespaces).uppercased()
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        guard hex.count == 6, hex.allSatisfy(\.isHexDigit) else { return nil }
+        return "#" + hex
+    }
+
+    /// Red, green and blue from 0 to 1, for a hex that `normalized` accepts.
+    public static func components(_ hex: String) -> (red: Double, green: Double, blue: Double)? {
+        guard let clean = normalized(hex), let value = UInt32(clean.dropFirst(), radix: 16) else { return nil }
+        return (Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255, Double(value & 0xFF) / 255)
     }
 }

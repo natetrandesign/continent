@@ -13,19 +13,12 @@ extension IslandPage {
         case .murmur: "Murmur"
         case .shelf: "Shelf"
         case .music: "Music"
-        case .messages: "Messages"
         case .notes: "Notes"
         }
     }
 
-    /// Notes opens from its shelf card or the menu bar. Messages only once turned on.
-    @MainActor func hasTab(_ settings: AppSettings) -> Bool {
-        switch self {
-        case .notes: false
-        case .messages: settings.showMessages
-        default: true
-        }
-    }
+    /// Notes opens from its shelf card or the menu bar, so it has no tab.
+    var hasTab: Bool { self != .notes }
 
     var symbolName: String {
         switch self {
@@ -34,7 +27,6 @@ extension IslandPage {
         case .murmur: "waveform"
         case .shelf: "square.grid.2x2"
         case .music: "music.note"
-        case .messages: "message"
         case .notes: "note.text"
         }
     }
@@ -47,7 +39,6 @@ extension IslandPage {
         case .murmur: IslandStyle.murmurHue
         case .shelf: IslandStyle.shelfHue
         case .music: IslandStyle.musicHue
-        case .messages: IslandStyle.messageBlue
         case .notes: IslandStyle.notesHue
         }
     }
@@ -126,7 +117,7 @@ struct IslandTabs: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(IslandPage.allCases.filter { $0.hasTab(model.settings) }, id: \.self) { page in
+            ForEach(IslandPage.allCases.filter(\.hasTab), id: \.self) { page in
                 IslandTab(page: page, isSelected: model.page == page, help: help(for: page), artwork: artwork(for: page)) {
                     model.page = page
                 }
@@ -146,7 +137,6 @@ struct IslandTabs: View {
             guard model.settings.showNowPlaying, let track = model.nowPlaying.current else { return "Music" }
             return "Music: \(track.title)"
         case .agents, .murmur, .notes: return page.title
-        case .messages: return "Messages. Reply without leaving what you're doing."
         }
     }
 
@@ -222,9 +212,18 @@ struct TraySection: View {
     let actions: IslandActions
 
     var body: some View {
+        VStack(spacing: 4) {
+            if let download = LiveDownload(model.activities) {
+                DownloadRow(download: download)
+            }
+            files
+        }
+    }
+
+    @ViewBuilder private var files: some View {
         if store.items.isEmpty && store.pinnedFolders.isEmpty {
             EmptyTrayView(isDropTargeted: model.isDropTargeted, pinFolder: actions.pinFolder)
-                .padding(.top, IslandStyle.headerHeight + 4)
+                .padding(.top, LiveDownload(model.activities) == nil ? IslandStyle.headerHeight + 4 : 0)
         } else {
             VStack(spacing: 4) {
                 ColumnHeader {
@@ -456,13 +455,21 @@ struct AgentsSection: View {
         if let request = hub.pending.last {
             AgentApprovalCard(request: request, hub: hub)
         } else if settings.showAgents && !hub.sessions.isEmpty {
-            // Four rows fit: two sessions, then the plan limits without their header.
-            VStack(spacing: 0) {
-                ForEach(hub.sessions.prefix(2)) { session in
+            // The newest session still running opens with its timeline; the rest are rows, then plan limits.
+            let expanded = hub.sessions.first { $0.state != .finished && $0.state != .failed }?.id
+            let list = VStack(spacing: 0) {
+                ForEach(hub.sessions) { session in
                     AgentSessionRow(session: session, hub: hub)
+                    if session.id == expanded { AgentTimeline(session: session) }
                 }
                 providerRows
-                Spacer(minLength: 0)
+            }
+            Group {
+                if ShelfView.drawsWithoutScrolling {
+                    list.frame(maxHeight: .infinity, alignment: .top)
+                } else {
+                    ScrollView(.vertical) { list }.scrollIndicators(.never)
+                }
             }
             .onAppear { if feed.states.isEmpty { feed.refresh() } }
         } else {
@@ -747,10 +754,15 @@ struct MusicSection: View {
     var body: some View {
         Group {
             if model.settings.showNowPlaying, let track = model.nowPlaying.current {
-                VStack(spacing: 8) {
-                    header(track)
-                    progress(track)
-                    transport(track)
+                // Large art on the left; title, scrubber and controls beside it.
+                HStack(alignment: .center, spacing: 16) {
+                    Artwork(data: track.artwork, size: IslandStyle.sectionHeight - 8, cornerRadius: 12)
+                        .accessibilityHidden(true)
+                    VStack(spacing: 8) {
+                        header(track)
+                        progress(track)
+                        transport(track)
+                    }
                 }
                 .task(id: "\(track.source)|\(track.title)|\(track.isPlaying)") { await clock.follow(track.source) }
             } else {
@@ -781,8 +793,6 @@ struct MusicSection: View {
 
     private func header(_ track: NowPlayingInfo) -> some View {
         HStack(spacing: 12) {
-            Artwork(data: track.artwork, size: 44, cornerRadius: 8)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
                     .font(.system(size: 14, weight: .semibold))
@@ -837,7 +847,7 @@ struct MusicSection: View {
     }
 
     private func transport(_ track: NowPlayingInfo) -> some View {
-        HStack(spacing: 40) {
+        HStack(spacing: 32) {
             control("backward.fill", size: 17, label: "Previous track") { actions.media(.previous, track.source) }
             control(track.isPlaying ? "pause.fill" : "play.fill", size: 22, label: track.isPlaying ? "Pause" : "Play") {
                 actions.media(.playPause, track.source)
@@ -870,6 +880,7 @@ struct MusicSection: View {
 
 /// A thin track that thickens on hover. Click or drag to seek; the seek happens on release.
 private struct ScrubBar: View {
+    @Environment(\.islandAccent) private var accent
     let fraction: Double?
     let seek: (Double) -> Void
     @State private var hovering = false
@@ -881,7 +892,7 @@ private struct ScrubBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.16))
                 Capsule()
-                    .fill(Color.white.opacity(hovering || dragFraction != nil ? 0.9 : 0.6))
+                    .fill(accent.opacity(hovering || dragFraction != nil ? 1 : 0.85))
                     .frame(width: geometry.size.width * min(max(shown, 0), 1))
             }
             .frame(height: hovering || dragFraction != nil ? 6 : 4)

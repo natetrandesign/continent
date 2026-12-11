@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 import Testing
 @testable import ContinentCore
 
@@ -22,13 +21,13 @@ struct SeatTests {
         #expect(CollapsedPresentation(seats: center.seats) == .dual)
     }
 
-    @Test func aMessageBumpsTheDownloadAndTheDownloadComesBack() {
+    @Test func headphonesBumpTheDownloadAndTheDownloadComesBack() {
         let clock = Clock()
         let center = center(clock)
         center.post(.nowPlaying(song))
         center.post(.downloadProgress(DownloadProgress(fileName: "x", count: 1, bytesSoFar: 1, totalBytes: nil, bytesPerSecond: nil)))
-        center.post(.message(IncomingMessage(chatGUID: "c", sender: "Dana Lee", preview: "hi", count: 1)), duration: 5)
-        #expect(center.seats.map(\.kind) == [.message, .download])
+        center.post(.headphones(HeadphoneBattery(name: "AirPods", model: .airPods, main: 80)), duration: 5)
+        #expect(center.seats.map(\.kind) == [.headphones, .download])
         clock.now = clock.now.addingTimeInterval(6)
         center.expire()
         #expect(center.seats.map(\.kind) == [.download, .nowPlaying])
@@ -48,8 +47,10 @@ struct SeatTests {
         let center = center(clock)
         center.post(.downloadProgress(DownloadProgress(fileName: "x", count: 1, bytesSoFar: 1, totalBytes: nil, bytesPerSecond: nil)))
         #expect(CollapsedPresentation(seats: center.seats) == .wings)
-        center.post(.download(fileName: "x", byteCount: 1, folderName: "Downloads"), duration: 4)
-        #expect(CollapsedPresentation(seats: center.seats) == .peek)
+        center.post(.download(fileName: "x", byteCount: 1, folderName: "Downloads"), duration: 2)
+        #expect(CollapsedPresentation(seats: center.seats) == .statusWings)
+        center.post(.charging(percent: 40), duration: 3)
+        #expect(CollapsedPresentation(center.current) == .statusWings)
     }
 
     @Test func holdingPausesTheCountdown() {
@@ -66,11 +67,6 @@ struct SeatTests {
         clock.now = clock.now.addingTimeInterval(4)
         center.expire()
         #expect(center.current == nil)
-    }
-
-    @Test func initials() {
-        #expect(IncomingMessage(chatGUID: "", sender: "Dana Lee", preview: nil, count: 1).initials == "DL")
-        #expect(IncomingMessage(chatGUID: "", sender: "+1 555 0100", preview: nil, count: 1).initials == "#")
     }
 }
 
@@ -155,63 +151,6 @@ struct NotesTests {
         let notes = try store.list()
         #expect(notes.count == 2)
         #expect(notes.contains { $0.title == "Plan" && $0.preview == "ship it" })
-    }
-}
-
-struct MessagesTests {
-    func makeDatabase() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".db")
-        var db: OpaquePointer?
-        #expect(sqlite3_open(url.path, &db) == SQLITE_OK)
-        defer { sqlite3_close(db) }
-        let schema = """
-            CREATE TABLE message (ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, handle_id INTEGER,
-              is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER DEFAULT 0);
-            CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT);
-            CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, guid TEXT, display_name TEXT, style INTEGER);
-            CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
-            INSERT INTO handle VALUES (1, '+15550100');
-            INSERT INTO chat VALUES (1, 'iMessage;-;+15550100', '', 45);
-            INSERT INTO message VALUES (1, 'old', NULL, 1, 0, 700000000000000000, 0, 0);
-            INSERT INTO message VALUES (2, 'Your code is 482913', NULL, 1, 0, 700000001000000000, 0, 0);
-            INSERT INTO message VALUES (3, NULL, ?, 1, 0, 700000002000000000, 0, 0);
-            INSERT INTO message VALUES (4, 'Loved "hi"', NULL, 1, 0, 700000003000000000, 0, 2000);
-            INSERT INTO chat_message_join VALUES (1,1),(1,2),(1,3),(1,4);
-            """
-        let statements = schema.components(separatedBy: ";\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let body = NSArchiver.archivedData(withRootObject: NSAttributedString(string: "from the archive"))
-        for sql in statements {
-            var statement: OpaquePointer?
-            #expect(sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK)
-            if sql.contains("?") {
-                _ = body.withUnsafeBytes { sqlite3_bind_blob(statement, 1, $0.baseAddress, Int32(body.count), nil) }
-            }
-            #expect(sqlite3_step(statement) == SQLITE_DONE)
-            sqlite3_finalize(statement)
-        }
-        return url
-    }
-
-    @Test func readsNewMessagesAndDecodesArchivedText() throws {
-        let url = try makeDatabase()
-        defer { try? FileManager.default.removeItem(at: url) }
-        let database = MessagesDatabase(url: url)
-        #expect(try database.latestRowID() == 4)
-        let rows = try database.messages(after: 1)
-        #expect(rows.map(\.id) == [2, 3, 4])
-        #expect(rows[1].text == "from the archive")
-        #expect(rows[2].isReaction)
-        #expect(rows[0].handle == "+15550100")
-        #expect(rows[0].isGroup == false)
-        let thread = try database.thread(chatGUID: "iMessage;-;+15550100", count: 2)
-        #expect(thread.map(\.id) == [2, 3])
-        #expect(MessagesDatabase.appleDate(700000001000000000).timeIntervalSinceReferenceDate == 700000001)
-    }
-
-    @Test func verificationCodes() {
-        #expect(VerificationCode.find(in: "Your code is 482913") == "482913")
-        #expect(VerificationCode.find(in: "Verification code: 123-456") == "123456")
-        #expect(VerificationCode.find(in: "Meet at 1430 by the door") == nil)
     }
 }
 
@@ -303,5 +242,60 @@ struct ForecastTests {
             executable: "/Applications/Continent.app/Contents/MacOS/Continent", home: "/Users/me") == nil)
         #expect(ClaudeHookInstaller.refusalReason(
             executable: "/Users/me/Applications/Continent.app/Contents/MacOS/Continent", home: "/Users/me") == nil)
+    }
+}
+
+@Suite struct AccentColorTests {
+    @Test func normalizesHex() {
+        #expect(AccentColor.normalized("e6c76e") == "#E6C76E")
+        #expect(AccentColor.normalized(" #0a84ff ") == "#0A84FF")
+        #expect(AccentColor.normalized("#12345") == nil)
+        #expect(AccentColor.normalized("#GGGGGG") == nil)
+    }
+
+    @Test func components() throws {
+        let rgb = try #require(AccentColor.components("#FF0080"))
+        #expect(rgb.red == 1 && rgb.green == 0 && abs(rgb.blue - 128.0 / 255) < 0.0001)
+    }
+}
+
+@Suite struct MarkdownStyleTests {
+    private func kinds(_ text: String, _ substring: String) -> [MarkdownSpan.Kind] {
+        let range = (text as NSString).range(of: substring)
+        return MarkdownStyler.spans(in: text).filter { $0.range == range }.map(\.kind)
+    }
+
+    @Test func firstLineIsTheTitleUnlessItsAHeading() {
+        #expect(kinds("Load-in\nbody", "Load-in") == [.title])
+        let spans = MarkdownStyler.spans(in: "## Plan\nbody")
+        #expect(spans.contains(MarkdownSpan(NSRange(location: 0, length: 7), .heading(level: 2))))
+        #expect(spans.contains(MarkdownSpan(NSRange(location: 0, length: 3), .marker)))
+        #expect(!spans.contains { $0.kind == .title })
+    }
+
+    @Test func boldItalicAndMarkers() {
+        let text = "T\nmake it **gold** and *quiet*"
+        #expect(kinds(text, "**gold**") == [.bold])
+        #expect(kinds(text, "*quiet*") == [.italic])
+        #expect(MarkdownStyler.spans(in: text).filter { $0.kind == .marker }.count == 4)
+    }
+
+    @Test func checklistsAndBullets() {
+        let text = "T\n- [x] backdrop\n- [ ] stands\n- props"
+        #expect(kinds(text, "backdrop") == [.done])
+        #expect(kinds(text, "stands").isEmpty)
+        #expect(kinds(text, "- [x] ") == [.marker])
+        let bullet = NSRange(location: (text as NSString).range(of: "- props").location, length: 2)
+        #expect(MarkdownStyler.spans(in: text).contains(MarkdownSpan(bullet, .marker)))
+    }
+
+    @Test func emptyAndTrailingNewline() {
+        #expect(MarkdownStyler.spans(in: "").isEmpty)
+        #expect(kinds("Title\n", "Title") == [.title])
+    }
+
+    @Test func lastLineWithoutNewlineEnds() {
+        // Regression: this used to loop forever.
+        #expect(kinds("a\n**b**", "**b**") == [.bold])
     }
 }

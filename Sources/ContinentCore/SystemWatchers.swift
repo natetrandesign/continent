@@ -177,7 +177,8 @@ public struct DownloadProgressTracker: Sendable {
             count: samples.count,
             bytesSoFar: samples.reduce(0) { $0 + $1.bytesSoFar },
             totalBytes: allTotalsKnown ? totals.reduce(0) { $0 + ($1 ?? 0) } : nil,
-            bytesPerSecond: knownSpeeds.count == samples.count ? knownSpeeds.reduce(0, +) : nil
+            bytesPerSecond: knownSpeeds.count == samples.count ? knownSpeeds.reduce(0, +) : nil,
+            partialName: newest.name
         )
     }
 }

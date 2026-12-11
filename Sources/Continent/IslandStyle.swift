@@ -54,7 +54,6 @@ enum IslandStyle {
     static let trayHue = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
     static let agentsHue = Color(red: 0x64 / 255, green: 0xD2 / 255, blue: 0xFF / 255)
     static let murmurHue = Color(red: 0xFF / 255, green: 0x9F / 255, blue: 0x0A / 255)
-    static let messageBlue = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
     static let notesHue = Color(red: 0xBF / 255, green: 0x5A / 255, blue: 0xF2 / 255)
     static let shelfHue = Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255)
     static let musicHue = Color(red: 0xFF / 255, green: 0x37 / 255, blue: 0x5F / 255)
@@ -90,6 +89,46 @@ enum IslandStyle {
         case .idle, .wings, .statusWings, .dual: (collapsedTopRadius, collapsedBottomRadius)
         case .peek: (10, 22)
         }
+    }
+}
+
+/// An inner card: Liquid Glass on macOS 26 and later, the flat surface before that.
+private struct IslandCard: ViewModifier {
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // ImageRenderer can't draw glass, so preview renders keep the flat surface.
+        if #available(macOS 26, *), !ShelfView.drawsWithoutScrolling {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(shape.fill(IslandStyle.surface))
+                .overlay(shape.strokeBorder(IslandStyle.border, lineWidth: 1))
+        }
+    }
+}
+
+extension View {
+    func islandCard(radius: CGFloat) -> some View { modifier(IslandCard(radius: radius)) }
+}
+
+private struct IslandAccentKey: EnvironmentKey {
+    static let defaultValue = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
+}
+
+extension EnvironmentValues {
+    /// The accent color from Settings, used for progress and charging.
+    var islandAccent: Color {
+        get { self[IslandAccentKey.self] }
+        set { self[IslandAccentKey.self] = newValue }
+    }
+}
+
+extension Color {
+    init(accentHex: String) {
+        let rgb = AccentColor.components(accentHex) ?? (0x0A / 255, 0x84 / 255, 1)
+        self.init(red: rgb.0, green: rgb.1, blue: rgb.2)
     }
 }
 

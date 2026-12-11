@@ -67,6 +67,43 @@ struct AgentSessionRow: View {
     }
 }
 
+/// The last few finished steps, newest first, under the session's row.
+struct AgentTimeline: View {
+    let session: AgentSession
+
+    var body: some View {
+        let steps = Array(session.steps.suffix(3).reversed())
+        if !steps.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(index == 0 ? IslandStyle.claudeCoral : IslandStyle.secondaryText.opacity(0.5))
+                            .frame(width: 5, height: 5)
+                        Text(step.tool)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(IslandStyle.primaryText)
+                            .frame(width: 44, alignment: .leading)
+                        Text(step.detail)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(IslandStyle.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        Text(step.at, format: .relative(presentation: .numeric, unitsStyle: .narrow))
+                            .font(.system(size: 10).monospacedDigit())
+                            .foregroundStyle(IslandStyle.secondaryText)
+                    }
+                    .frame(height: 16)
+                }
+            }
+            .padding(.leading, 32)
+            .padding(.trailing, 8)
+            .padding(.bottom, 4)
+        }
+    }
+}
+
 /// A permission request in full, with Deny and Approve. The buttons ignore clicks for the
 /// first moment, so a click meant for something else can't approve a command.
 struct AgentApprovalCard: View {
@@ -119,139 +156,11 @@ struct AgentApprovalCard: View {
     }
 }
 
-// MARK: - Messages
-
-struct MessagesSection: View {
-    let feed: MessagesFeed
-    let settings: AppSettings
-    let openSettings: () -> Void
-    @FocusState private var replyFocused: Bool
-
-    var body: some View {
-        if !settings.showMessages {
-            explainer("Messages is off", "Turn it on in Settings to see new messages here.", button: "Open Settings", action: openSettings)
-        } else if let error = feed.errorMessage {
-            explainer("Continent can't read Messages yet", error, button: "Open Full Disk Access",
-                      action: MessagesFeed.openFullDiskAccessSettings)
-        } else if feed.chatGUID == nil {
-            explainer("No new messages", "Messages that arrive while Continent runs show up here.", button: nil, action: {})
-        } else {
-            VStack(alignment: .leading, spacing: 5) {
-                header
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(feed.thread) { row in bubble(row) }
-                }
-                Spacer(minLength: 0)
-                reply
-            }
-            .padding(.horizontal, 8)
-            .onAppear { feed.markSeen() }
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Avatar(initials: IncomingMessage(chatGUID: "", sender: feed.chatTitle, preview: nil, count: 1).initials, size: 20)
-            Text(feed.chatTitle)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(IslandStyle.primaryText)
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            if !settings.hideMessageText,
-               let code = feed.thread.last(where: { !$0.isFromMe }).flatMap({ VerificationCode.find(in: $0.displayText) }) {
-                Button("Copy code \(code)") {
-                    // Marked concealed and transient so clipboard histories, Continent's own
-                    // included, don't keep the code.
-                    let item = NSPasteboardItem()
-                    item.setString(code, forType: .string)
-                    item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-                    item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.writeObjects([item])
-                }
-                .buttonStyle(IslandTextButtonStyle())
-            }
-            Button("Mute") { if let guid = feed.chatGUID { feed.mute(guid) } }
-                .buttonStyle(IslandTextButtonStyle())
-                .help("Stop showing this chat in the island")
-            Button("Open", action: feed.openInMessages)
-                .buttonStyle(IslandTextButtonStyle())
-                .help("Open this chat in Messages")
-        }
-    }
-
-    private func bubble(_ row: MessageRow) -> some View {
-        HStack(spacing: 0) {
-            if row.isFromMe { Spacer(minLength: 60) }
-            Text(text(row))
-                .font(.system(size: 11))
-                .foregroundStyle(row.isFromMe ? .white : IslandStyle.primaryText)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(row.isFromMe ? IslandStyle.messageBlue : IslandStyle.surfaceHover))
-                .help(settings.hideMessageText ? "" : row.displayText)
-            if !row.isFromMe { Spacer(minLength: 60) }
-        }
-    }
-
-    private func text(_ row: MessageRow) -> String {
-        if settings.hideMessageText { return row.isFromMe ? "You" : "Message" }
-        let body = row.displayText
-        guard row.isGroup, !row.isFromMe else { return body }
-        return "\(feed.name(for: row.handle)): \(body)"
-    }
-
-    private var reply: some View {
-        HStack(spacing: 8) {
-            TextField("Reply", text: Binding(get: { feed.draft }, set: { feed.draft = $0; feed.resetSendState() }))
-                .textFieldStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundStyle(IslandStyle.primaryText)
-                .focused($replyFocused)
-                .onSubmit(feed.send)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(Capsule().fill(IslandStyle.surface))
-                .overlay(Capsule().strokeBorder(IslandStyle.border, lineWidth: 1))
-            switch feed.sendState {
-            case .sending: ProgressView().controlSize(.mini)
-            case .sent: MonoLabel("Sent", color: IslandStyle.statusGood)
-            case .failed(let message): MonoLabel("Not sent", color: IslandStyle.statusBad).help(message)
-            case .idle: EmptyView()
-            }
-            Button("Send", action: feed.send)
-                .buttonStyle(IslandPillButtonStyle())
-                .disabled(feed.draft.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-    }
-
-    private func explainer(_ title: String, _ detail: String, button: String?, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: "message")
-                .font(.system(size: 20))
-                .foregroundStyle(IslandStyle.secondaryText)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(IslandStyle.primaryText)
-                Text(detail).font(.system(size: 12)).foregroundStyle(IslandStyle.secondaryText).lineLimit(3)
-            }
-            Spacer(minLength: 12)
-            if let button {
-                Button(button, action: action).buttonStyle(IslandPillButtonStyle()).fixedSize()
-            }
-        }
-        .padding(.horizontal, 8)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .padding(.top, 8)
-    }
-}
-
 // MARK: - Notes
 
 /// Notes on the left, the open note on the right. Saves as you type.
 struct NotesSection: View {
     let feed: NotesFeed
-    @FocusState private var editorFocused: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -265,12 +174,7 @@ struct NotesSection: View {
             .frame(width: 150)
             Rectangle().fill(IslandStyle.border).frame(width: 1)
             if feed.openNote != nil {
-                TextEditor(text: Binding(get: { feed.text }, set: { feed.text = $0 }))
-                    .font(.system(size: 13))
-                    .foregroundStyle(IslandStyle.primaryText)
-                    .scrollContentBackground(.hidden)
-                    .focused($editorFocused)
-                    .onAppear { editorFocused = true }
+                MarkdownEditor(text: Binding(get: { feed.text }, set: { feed.text = $0 }))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(feed.errorMessage ?? "Pick a note, or start a new one.")
@@ -313,5 +217,92 @@ private struct NoteListRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Downloads
+
+/// The download the island is showing, in progress or just finished.
+struct LiveDownload: Equatable {
+    var fileName: String
+    /// The file to reveal: the browser's partial file while downloading.
+    var url: URL
+    var progress: DownloadProgress?
+    var finishedBytes: Int64?
+
+    @MainActor init?(_ activities: ActivityCenter) {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
+        switch activities.content(of: .download) {
+        case .downloadProgress(let progress):
+            fileName = progress.count > 1 ? "\(progress.count) downloads" : progress.fileName
+            url = folder.appendingPathComponent(progress.partialName ?? progress.fileName)
+            self.progress = progress
+        case .download(let name, let bytes, _):
+            fileName = name
+            url = folder.appendingPathComponent(name)
+            finishedBytes = bytes
+        default:
+            return nil
+        }
+    }
+}
+
+/// The open form of the download activity: name, size, speed, time left, Reveal and Open.
+struct DownloadRow: View {
+    let download: LiveDownload
+    @Environment(\.islandAccent) private var accent
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                if download.progress != nil {
+                    ProgressRing(fraction: download.progress?.fraction)
+                } else {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(IslandStyle.positive)
+                }
+            }
+            .frame(width: 16, height: 16)
+            Text(download.fileName)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(IslandStyle.primaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 6)
+            Text(detail)
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(IslandStyle.secondaryText)
+                .lineLimit(1)
+            Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([download.url]) }
+                .buttonStyle(IslandTextButtonStyle())
+                .help("Show in Finder")
+            Button("Open") { NSWorkspace.shared.open(download.url) }
+                .buttonStyle(IslandTextButtonStyle())
+                .disabled(download.progress != nil)
+                .help(download.progress != nil ? "Opens once the download finishes" : "Open the file")
+        }
+        .padding(.horizontal, 8)
+        .frame(height: IslandStyle.rowHeight)
+        .islandCard(radius: IslandStyle.rowRadius)
+    }
+
+    private var detail: String {
+        if let bytes = download.finishedBytes {
+            return "Done, " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        }
+        guard let progress = download.progress else { return "" }
+        let soFar = ByteCountFormatter.string(fromByteCount: progress.bytesSoFar, countStyle: .file)
+        var parts = [progress.totalBytes.map { "\(soFar) of \(ByteCountFormatter.string(fromByteCount: $0, countStyle: .file))" } ?? "\(soFar) so far"]
+        if let speed = progress.bytesPerSecond {
+            parts.append(ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file) + "/s")
+        }
+        if let left = progress.secondsLeft {
+            let formatter = DateComponentsFormatter()
+            formatter.unitsStyle = .abbreviated
+            formatter.allowedUnits = left >= 3600 ? [.hour, .minute] : [.minute, .second]
+            parts.append((formatter.string(from: left) ?? "") + " left")
+        }
+        return parts.joined(separator: ", ")
     }
 }

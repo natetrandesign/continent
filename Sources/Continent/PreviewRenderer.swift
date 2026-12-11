@@ -100,6 +100,13 @@ enum PreviewRenderer {
             try write(notched, expanded: false, store: emptyStore, activities: center, nowPlaying: nowPlaying,
                       to: output.appendingPathComponent("\(name).png"))
         }
+        // The same heads-ups alone: battery and downloads sit in the wings beside the camera.
+        for (name, content) in headsUps.dropFirst() {
+            let center = ActivityCenter(autoExpire: false)
+            center.post(content, duration: 5)
+            try write(notched, expanded: false, store: emptyStore, activities: center, nowPlaying: nowPlaying,
+                      to: output.appendingPathComponent("\(name)-alone.png"))
+        }
 
         // Direction B: the other sections and the colored heads-ups.
         try writeSections(notched, store: fullStore, to: output)
@@ -120,8 +127,6 @@ enum PreviewRenderer {
         let progress = DownloadProgress(fileName: "Booth overlays.zip", count: 1, bytesSoFar: 46_000_000,
                                         totalBytes: 120_000_000, bytesPerSecond: 8_200_000)
         let pods = HeadphoneBattery(name: "Nathan's AirPods Pro", model: .airPodsPro, left: 86, right: 84, caseLevel: 41)
-        let message = IncomingMessage(chatGUID: "iMessage;-;+14085550100", sender: "Avery Chen",
-                                      preview: "Can you do 7 instead of 6 on Saturday?", count: 2)
         let approval = AgentApprovalRequest(id: "1", sessionID: "s1", agent: "Claude Code", project: "continent",
                                             toolName: "Bash", detail: "swift build --product Continent && scripts/test.sh")
         let cards: [(String, [ActivityContent])] = [
@@ -129,7 +134,6 @@ enum PreviewRenderer {
             ("31-dual-agent-battery", [.agentRunning(AgentSummary(count: 2, state: .working, project: "continent")), .charging(percent: 64)]),
             ("32-download-progress", [.downloadProgress(progress)]),
             ("33-headphones", [.headphones(pods)]),
-            ("34-message", [.message(message)]),
             ("35-agent-approval", [.agentApproval(approval)]),
             ("36-track-changed", [.trackChanged(track)]),
             ("37-battery-full", [.batteryFull]),
@@ -149,30 +153,26 @@ enum PreviewRenderer {
         try "Overlay ideas\n\nNocturne series, cream on midnight.".write(
             to: notesFolder.appendingPathComponent("Overlay ideas.md"), atomically: true, encoding: .utf8)
         settings.notesFolder = notesFolder
-        settings.showMessages = true
         let shelf = ShelfServices(settings: settings, activities: ActivityCenter())
         shelf.notes.reload()
         if let first = shelf.notes.notes.first { shelf.notes.open(first.url) }
         try write(layout, expanded: true, store: store, page: .notes, shelf: shelf, settings: settings,
                   to: output.appendingPathComponent("38-notch-notes.png"))
 
-        let now = Date()
-        shelf.messages.showForPreview(title: "Avery Chen", thread: [
-            MessageRow(id: 2, chatGUID: "c", handle: nil, text: "Thank you! Gallery link coming tomorrow", isFromMe: true,
-                       date: now.addingTimeInterval(-400), hasAttachments: false),
-            MessageRow(id: 3, chatGUID: "c", handle: "+14085550100", text: "Can you do 7 instead of 6 on Saturday?", isFromMe: false,
-                       date: now, hasAttachments: false),
-        ], names: ["+14085550100": "Avery Chen"])
-        try write(layout, expanded: true, store: store, page: .messages, shelf: shelf, settings: settings,
-                  to: output.appendingPathComponent("39-notch-messages.png"))
-
         shelf.agents.showForPreview(events: [
+            AgentHookEvent(sessionID: "a", eventName: "PostToolUse", cwd: "/Users/me/Developer/continent", toolName: "Read",
+                           toolInputJSON: Data(#"{"file_path":"/Users/me/Developer/continent/README.md"}"#.utf8)),
+            AgentHookEvent(sessionID: "a", eventName: "PostToolUse", cwd: "/Users/me/Developer/continent", toolName: "Bash",
+                           toolInputJSON: Data(#"{"command":"scripts/test.sh"}"#.utf8)),
             AgentHookEvent(sessionID: "a", eventName: "PreToolUse", cwd: "/Users/me/Developer/continent", toolName: "Edit",
                            toolInputJSON: Data(#"{"file_path":"/Users/me/Developer/continent/Sources/Island.swift","old_string":"a","new_string":"b\nc"}"#.utf8)),
             AgentHookEvent(sessionID: "b", eventName: "Stop", cwd: "/Users/me/Developer/stellabooth-site"),
         ], pending: [])
+        // ImageRenderer can't draw the sessions ScrollView, so lay the list out flat.
+        ShelfView.drawsWithoutScrolling = true
         try write(layout, expanded: true, store: store, page: .agents, shelf: shelf, settings: settings,
                   to: output.appendingPathComponent("40-notch-agents-sessions.png"))
+        ShelfView.drawsWithoutScrolling = false
         shelf.agents.showForPreview(events: [], pending: [approval])
         try write(layout, expanded: true, store: store, page: .agents, shelf: shelf, settings: settings,
                   to: output.appendingPathComponent("41-notch-agents-approval.png"))

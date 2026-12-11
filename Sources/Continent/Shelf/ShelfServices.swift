@@ -502,7 +502,6 @@ final class ShelfServices {
     let murmur = MurmurFeed()
     let notes: NotesFeed
     let batteries = BatteriesFeed()
-    let messages: MessagesFeed
     let agents: AgentHub
     private let settings: AppSettings
 
@@ -510,7 +509,6 @@ final class ShelfServices {
         self.settings = settings
         weather = WeatherFeed(settings: settings)
         notes = NotesFeed(settings: settings)
-        messages = MessagesFeed(settings: settings, activities: activities)
         agents = AgentHub(activities: activities)
     }
 
@@ -528,7 +526,6 @@ final class ShelfServices {
         // Notes are also reachable from the menu bar, so their feed always runs.
         notes.setActive(true)
         batteries.setActive(shelf.contains(.batteries))
-        messages.setActive(settings.showMessages)
         agents.setActive(settings.showAgents)
     }
 }

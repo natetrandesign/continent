@@ -68,10 +68,9 @@ Two more shelf widgets, added in Settings like the others:
 - **Now Playing:** a title card drops below the camera when the song changes. A paused song keeps its art beside the camera for 10 seconds. The open Music section has a scrub bar.
 - **Weather:** the card shows the next 12 hours, or five days with the Days button. Offline, it shows the last forecast dimmed, with when it was fetched.
 - **Notes:** plain-text Markdown files in a folder (default `~/Library/Application Support/Continent/Notes`). Open them from the **Notes** shelf card, the menu bar, or **Control-Option-N** for a new note. Saves as you type and picks up edits made in other apps.
-- **Messages** (off by default): a heads-up with sender and preview when a message arrives, and a Messages tab with the last two messages, a reply field, Mute and Open in Messages. Reads the Messages database read-only, which needs Full Disk Access for Continent. Replies go through the Messages app. Contact names need Contacts access. Text is hidden on a locked screen, or always with **Hide message text**. A code in the latest message gets a copy button.
 - **Coding agents:** Claude Code sessions in the Agents section, with what each is doing and lines changed, and permission requests you can approve or deny from the island. Settings, Coding agents, **Add Hooks** adds Continent's command hooks to `~/.claude/settings.json` after showing what changes, and backs the file up first. **Remove Hooks** takes them out. Unanswered approvals go back to the terminal after a minute.
 
-Not built yet: a visualizer that follows the real audio, an AirPlay picker, rich Markdown in notes, Codex sessions, and hiding message text while screen sharing.
+Not built yet: a visualizer that follows the real audio, an AirPlay picker and Codex sessions. Messages was built and then removed on 2026-12-11.
 
 ## Build and run
 

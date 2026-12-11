@@ -98,8 +98,6 @@ public enum ActivityKind: String, Sendable, CaseIterable {
     case pasteFailed
     /// AirPods or other headphones connected.
     case headphones
-    /// A new message in the Messages app.
-    case message
     /// A coding agent is waiting for permission.
     case agentApproval
     /// Coding agents working, waiting or just finished.
@@ -109,7 +107,6 @@ public enum ActivityKind: String, Sendable, CaseIterable {
     public var rank: Int {
         switch self {
         case .agentApproval: 1
-        case .message: 2
         case .headphones: 3
         case .battery, .volume, .trayAdded, .pasteFailed, .trackChanged: 4
         case .download: 5
@@ -128,9 +125,13 @@ public struct DownloadProgress: Equatable, Sendable {
     /// Known only when the browser says how big the file is. Never estimated.
     public var totalBytes: Int64?
     public var bytesPerSecond: Double?
+    /// The browser's in-progress file, for Reveal in Finder while it downloads.
+    public var partialName: String?
 
-    public init(fileName: String, count: Int, bytesSoFar: Int64, totalBytes: Int64?, bytesPerSecond: Double?) {
+    public init(fileName: String, count: Int, bytesSoFar: Int64, totalBytes: Int64?, bytesPerSecond: Double?,
+                partialName: String? = nil) {
         self.fileName = fileName
+        self.partialName = partialName
         self.count = count
         self.bytesSoFar = bytesSoFar
         self.totalBytes = totalBytes
@@ -189,33 +190,6 @@ public struct HeadphoneBattery: Equatable, Sendable {
     }
 }
 
-/// A message that just arrived.
-public struct IncomingMessage: Equatable, Sendable {
-    public var chatGUID: String
-    /// The contact's name, or their number or email when there's no contact.
-    public var sender: String
-    /// Nil when message text is hidden in Settings.
-    public var preview: String?
-    /// Unread messages from this chat since the island last showed it.
-    public var count: Int
-    public var groupName: String?
-
-    public init(chatGUID: String, sender: String, preview: String?, count: Int, groupName: String? = nil) {
-        self.chatGUID = chatGUID
-        self.sender = sender
-        self.preview = preview
-        self.count = count
-        self.groupName = groupName
-    }
-
-    /// One or two letters for the avatar.
-    public var initials: String {
-        let words = sender.split(separator: " ").filter { $0.first?.isLetter == true }
-        let letters = words.prefix(2).compactMap(\.first).map(String.init).joined()
-        return letters.isEmpty ? "#" : letters.uppercased()
-    }
-}
-
 /// A coding agent asking to use a tool.
 public struct AgentApprovalRequest: Equatable, Sendable, Identifiable {
     public var id: String
@@ -264,7 +238,6 @@ public enum ActivityContent: Equatable, Sendable {
     case usageLow(provider: AIProvider, leftPercent: Int)
     case pasteFailed(text: String)
     case headphones(HeadphoneBattery)
-    case message(IncomingMessage)
     case agentApproval(AgentApprovalRequest)
     case agentRunning(AgentSummary)
 
@@ -279,7 +252,6 @@ public enum ActivityContent: Equatable, Sendable {
         case .usageLow: .usageLow
         case .pasteFailed: .pasteFailed
         case .headphones: .headphones
-        case .message: .message
         case .agentApproval: .agentApproval
         case .agentRunning: .agentRunning
         }
@@ -422,7 +394,8 @@ public enum CollapsedPresentation: Equatable, Sendable {
         }
         switch activity.content {
         case .nowPlaying, .downloadProgress, .agentRunning: self = .wings
-        case .usageLow: self = .statusWings
+        // Capsules beside the camera: an icon on the left, a short tinted value on the right.
+        case .usageLow, .batteryLow, .charging, .batteryFull, .headphones, .download: self = .statusWings
         default: self = .peek
         }
     }
