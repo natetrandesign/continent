@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             onActivitiesChanged: { [weak self] in self?.monitors.apply() }
         )
         islands.rebuild()
+        postHeadsUps()
         monitors.apply()
         trackedFolders.start()
         shelf.apply()
@@ -69,6 +70,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         )
         if CommandLine.arguments.contains("--show-floating-player") {
             floatingPlayer.show()
+        }
+    }
+
+    /// Heads-ups in the closed island for the tray, AI plan limits and Murmur.
+    private func postHeadsUps() {
+        store.onAdd = { [weak self] added in
+            // An open island already shows the new rows.
+            guard let self, let first = added.first, !self.islands.isAnyOpen else { return }
+            self.activities.post(.trayAdded(firstName: first.url.lastPathComponent, count: added.count), duration: 4)
+        }
+        shelf.aiUsage.onLoaded = { [weak self] usages in
+            guard let self else { return }
+            let lows = usages.compactMap { usage in usage.lowWindow.map { (usage.provider, $0.leftPercent) } }
+            if let lowest = lows.min(by: { $0.1 < $1.1 }) {
+                self.activities.post(.usageLow(provider: lowest.0, leftPercent: Int(lowest.1.rounded())))
+            } else {
+                self.activities.dismiss(.usageLow)
+            }
+        }
+        shelf.murmur.onPasteFailed = { [weak self] dictation in
+            self?.activities.post(.pasteFailed(text: dictation.text), duration: 8)
         }
     }
 

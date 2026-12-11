@@ -8,12 +8,27 @@ public struct MurmurDictation: Identifiable, Equatable, Sendable {
     public var text: String
     /// The app the words were pasted into.
     public var targetApp: String?
+    /// Murmur's own status, such as "pasted" or "paste_failed".
+    public var status: String?
 
-    public init(id: Int64, createdAt: Date?, text: String, targetApp: String?) {
+    public init(id: Int64, createdAt: Date?, text: String, targetApp: String?, status: String? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.text = text
         self.targetApp = targetApp
+        self.status = status
+    }
+
+    public static let pasteFailedStatus = "paste_failed"
+
+    /// Murmur couldn't paste it into the app.
+    public var pasteFailed: Bool { status == Self.pasteFailedStatus }
+
+    /// Failed pastes newer than `lastSeenID`, oldest first. Nil `lastSeenID` means the history
+    /// was just read for the first time: nothing counts as new.
+    public static func newPasteFailures(in rows: [MurmurDictation], after lastSeenID: Int64?) -> [MurmurDictation] {
+        guard let lastSeenID else { return [] }
+        return rows.filter { $0.id > lastSeenID && $0.pasteFailed }.sorted { $0.id < $1.id }
     }
 }
 
@@ -54,8 +69,23 @@ public struct MurmurHistory: Sendable {
         }.joined(separator: "|")
     }
 
-    /// Newest first. `search` matches anywhere in the text, ignoring case.
-    public func recent(limit: Int, search: String = "") throws -> [MurmurDictation] {
+    /// How many dictations the history window would list.
+    public func count() throws -> Int {
+        let db = try open()
+        defer { sqlite3_close(db) }
+        var statement: OpaquePointer?
+        let query = "SELECT COUNT(*) FROM dictations WHERE status != 'filtered' AND text != ''"
+        guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else {
+            throw MurmurHistoryError.unreadable(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW else {
+            throw MurmurHistoryError.unreadable(String(cString: sqlite3_errmsg(db)))
+        }
+        return Int(sqlite3_column_int64(statement, 0))
+    }
+
+    private func open() throws -> OpaquePointer {
         guard FileManager.default.fileExists(atPath: database.path) else { throw MurmurHistoryError.notInstalled }
         var db: OpaquePointer?
         guard sqlite3_open_v2(database.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
@@ -63,11 +93,17 @@ public struct MurmurHistory: Sendable {
             sqlite3_close(db)
             throw MurmurHistoryError.unreadable(message)
         }
-        defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 2000)
+        return db
+    }
+
+    /// Newest first. `search` matches anywhere in the text, ignoring case.
+    public func recent(limit: Int, search: String = "") throws -> [MurmurDictation] {
+        let db = try open()
+        defer { sqlite3_close(db) }
 
         let query = """
-            SELECT id, created_at, text, target_app FROM dictations
+            SELECT id, created_at, text, target_app, status FROM dictations
             WHERE status != 'filtered' AND text != '' AND (?1 = '' OR text LIKE '%' || ?1 || '%')
             ORDER BY id DESC LIMIT ?2
             """
@@ -89,7 +125,8 @@ public struct MurmurHistory: Sendable {
                 id: sqlite3_column_int64(statement, 0),
                 createdAt: Self.text(statement, 1).flatMap(Self.parseDate),
                 text: Self.text(statement, 2) ?? "",
-                targetApp: Self.text(statement, 3)
+                targetApp: Self.text(statement, 3),
+                status: Self.text(statement, 4)
             ))
         }
         return rows

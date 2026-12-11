@@ -31,6 +31,19 @@ struct TrayStoreTests {
         #expect(store.items.map(\.url.lastPathComponent) == ["b.txt", "a.txt"])
     }
 
+    @Test func reportsWhatEachAddPutInTheTray() throws {
+        let store = TrayStore(defaults: defaults)
+        let a = try makeFile("a.txt")
+        let b = try makeFile("b.txt")
+        var reported: [[String]] = []
+        store.onAdd = { reported.append($0.map(\.url.lastPathComponent)) }
+        store.add([a])
+        store.add([a])  // already there: nothing added, nothing reported
+        store.add([b])
+        #expect(reported == [["a.txt"], ["b.txt"]])
+        #expect(store.addedAt[store.items[0].id] != nil)
+    }
+
     @Test func reportsMissingFilesAndNonFileURLs() throws {
         let store = TrayStore(defaults: defaults)
         let gone = folder.appendingPathComponent("gone.txt")

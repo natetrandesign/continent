@@ -2,8 +2,11 @@ import AppKit
 import ContinentCore
 import SwiftUI
 
-enum IslandPage {
+/// The open island's sections, in rail order.
+enum IslandPage: CaseIterable {
     case tray
+    case agents
+    case murmur
     case shelf
 }
 
@@ -146,6 +149,8 @@ final class IslandController {
         expand(heldOpen: true)
     }
 
+    var isExpanded: Bool { model.isExpanded }
+
     func close() {
         menuObservers.forEach(NotificationCenter.default.removeObserver)
         menuObservers = []
@@ -161,6 +166,7 @@ final class IslandController {
                 pressStartedInside = openZone.contains(point)
                 if !pressStartedInside { collapse() }
             } else if hotZone.contains(point) {
+                openOnHeadsUpSection()
                 expand()
             }
             return
@@ -185,6 +191,7 @@ final class IslandController {
             cancelExpand()
             return
         }
+        openOnHeadsUpSection()
         switch event {
         case .dragged(let carryingFiles) where carryingFiles:
             expand()
@@ -192,6 +199,16 @@ final class IslandController {
             scheduleExpand()
         default:
             break
+        }
+    }
+
+    /// A heads-up about a section opens the island on that section.
+    private func openOnHeadsUpSection() {
+        guard !model.isDropTargeted, let current = model.activities.current, current.isTransient else { return }
+        switch current.kind {
+        case .trayAdded: model.page = .tray
+        case .pasteFailed: model.page = .murmur
+        default: break
         }
     }
 
@@ -343,8 +360,9 @@ extension IslandController: IslandDropTarget {
             copy(urls, into: folder)
         } else if !ids.isEmpty && ids.allSatisfy(inTray.contains) {
             // Tiles dragged back onto the tray: move them to where they were dropped.
-            let midpoints = store.items.map { Double(model.itemTileFrames[$0.id]?.midX ?? -.infinity) }
-            store.move(ids, toSlot: TrayOrder.slot(forDropAt: Double(point.x), tileMidpoints: midpoints))
+            // Rows run top to bottom, so the order follows the drop's height.
+            let midpoints = store.items.map { Double(model.itemTileFrames[$0.id]?.midY ?? -.infinity) }
+            store.move(ids, toSlot: TrayOrder.slot(forDropAt: Double(point.y), tileMidpoints: midpoints))
         } else {
             addToTray(urls)
         }

@@ -153,6 +153,21 @@ import Testing
         #expect(rows[0].createdAt == expected)
     }
 
+    @Test func readsStatusAndCount() throws {
+        let url = try database([
+            ("2026-12-10T09:00:00", "first note", "Notes", "pasted"),
+            ("2026-12-10T09:01:00", "phantom", "Notes", "filtered"),
+            ("2026-12-10T09:02:00", "Dr. Taylor.", "ChatGPT", "paste_failed"),
+        ])
+        let history = MurmurHistory(database: url)
+        let rows = try history.recent(limit: 10)
+        #expect(rows.map(\.status) == ["paste_failed", "pasted"])
+        #expect(rows[0].pasteFailed)
+        #expect(!rows[1].pasteFailed)
+        // Filtered and empty rows aren't counted, as in the history window.
+        #expect(try history.count() == 2)
+    }
+
     @Test func searchAndLimit() throws {
         let url = try database([
             ("2026-12-10T09:00:00", "first note", "Notes", "pasted"),
@@ -179,5 +194,47 @@ import Testing
         sqlite3_exec(db, "INSERT INTO dictations (created_at, text, duration_s, model, status) VALUES ('2026-12-10T09:05:00', 'two more words', 1, 'm', 'pasted')", nil, nil, nil)
         sqlite3_close(db)
         #expect(history.changeToken() != before)
+    }
+}
+
+struct UsageLevelTests {
+    @Test func bandsMatchTheColorRule() {
+        #expect(UsageLevel(leftPercent: 100) == .plenty)
+        #expect(UsageLevel(leftPercent: 50) == .plenty)
+        #expect(UsageLevel(leftPercent: 49.9) == .getting)
+        #expect(UsageLevel(leftPercent: 20) == .getting)
+        #expect(UsageLevel(leftPercent: 19.9) == .low)
+        #expect(UsageLevel(leftPercent: 0) == .low)
+    }
+
+    @Test func lowWindowIsTheLeastLeftUnderTwentyPercent() {
+        let usage = ProviderUsage(provider: .claude, plan: nil, windows: [
+            UsageWindow(label: "5 hours", usedPercent: 84, resetsAt: nil),
+            UsageWindow(label: "Week", usedPercent: 95, resetsAt: nil),
+            UsageWindow(label: "Opus", usedPercent: 10, resetsAt: nil),
+        ], fetchedAt: .now)
+        #expect(usage.lowWindow?.label == "Week")
+
+        let fine = ProviderUsage(provider: .chatGPT, plan: nil, windows: [
+            UsageWindow(label: "5 hours", usedPercent: 80, resetsAt: nil),
+        ], fetchedAt: .now)
+        #expect(fine.lowWindow == nil)
+    }
+}
+
+struct PasteFailureTests {
+    private func row(_ id: Int64, _ status: String) -> MurmurDictation {
+        MurmurDictation(id: id, createdAt: nil, text: "t\(id)", targetApp: nil, status: status)
+    }
+
+    @Test func firstReadReportsNothing() {
+        let rows = [row(2, "paste_failed"), row(1, "pasted")]
+        #expect(MurmurDictation.newPasteFailures(in: rows, after: nil).isEmpty)
+    }
+
+    @Test func reportsOnlyNewerFailuresOldestFirst() {
+        let rows = [row(5, "paste_failed"), row(4, "pasted"), row(3, "paste_failed"), row(2, "paste_failed")]
+        #expect(MurmurDictation.newPasteFailures(in: rows, after: 2).map(\.id) == [3, 5])
+        #expect(MurmurDictation.newPasteFailures(in: rows, after: 5).isEmpty)
     }
 }

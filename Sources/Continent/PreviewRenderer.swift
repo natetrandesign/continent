@@ -45,7 +45,9 @@ enum PreviewRenderer {
 
         let emptyStore = TrayStore(defaults: try scratchDefaults())
         let fullStore = TrayStore(defaults: try scratchDefaults())
-        fullStore.add(files.reversed().map { samples.appendingPathComponent($0) })
+        // Four files and a folder: five rows, the most that show without scrolling
+        // (the renderer can't draw a ScrollView).
+        fullStore.add(files.prefix(4).reversed().map { samples.appendingPathComponent($0) })
         try fullStore.pin(folder)
 
         try write(plain, expanded: false, store: emptyStore, to: output.appendingPathComponent("1-no-notch-collapsed.png"))
@@ -53,7 +55,6 @@ enum PreviewRenderer {
         try write(notched, expanded: true, store: fullStore, to: output.appendingPathComponent("3-notch-tray.png"))
         try write(notched, expanded: true, store: fullStore, error: "Shot list v3.docx no longer exists.",
                   to: output.appendingPathComponent("4-notch-error.png"))
-        try writeTiles(store: fullStore, to: output.appendingPathComponent("5-tiles.png"))
 
         // Phase 2: live activities.
         let track = NowPlayingInfo(
@@ -96,6 +97,55 @@ enum PreviewRenderer {
             try write(notched, expanded: false, store: emptyStore, activities: center, nowPlaying: nowPlaying,
                       to: output.appendingPathComponent("\(name).png"))
         }
+
+        // Direction B: the other sections and the colored heads-ups.
+        try writeSections(notched, store: fullStore, to: output)
+    }
+
+    private static func writeSections(_ layout: IslandLayout, store: TrayStore, to output: URL) throws {
+        let settings = AppSettings(defaults: try scratchDefaults())
+        let shelf = ShelfServices(settings: settings)
+        let now = Date()
+        shelf.aiUsage.showForPreview([
+            ProviderUsage(provider: .claude, plan: "Max", windows: [
+                UsageWindow(label: "5 hours", usedPercent: 84, resetsAt: now.addingTimeInterval(3 * 3600 + 40 * 60)),
+                UsageWindow(label: "Week", usedPercent: 11, resetsAt: now.addingTimeInterval(4 * 86_400)),
+            ], fetchedAt: now),
+            ProviderUsage(provider: .chatGPT, plan: "Plus", windows: [
+                UsageWindow(label: "5 hours", usedPercent: 18, resetsAt: now.addingTimeInterval(2 * 3600)),
+                UsageWindow(label: "Week", usedPercent: 51, resetsAt: now.addingTimeInterval(5 * 86_400)),
+            ], fetchedAt: now),
+        ], updated: now.addingTimeInterval(-120))
+        let minute: TimeInterval = 60
+        shelf.murmur.showForPreview([
+            MurmurDictation(id: 5, createdAt: now.addingTimeInterval(-2 * minute),
+                            text: "Dr. Taylor.", targetApp: "ChatGPT", status: MurmurDictation.pasteFailedStatus),
+            MurmurDictation(id: 4, createdAt: now.addingTimeInterval(-9 * minute),
+                            text: "Move the overlay proof to Friday and send the client the new strip.",
+                            targetApp: "Mail", status: "pasted"),
+            MurmurDictation(id: 3, createdAt: now.addingTimeInterval(-31 * minute),
+                            text: "Rows stay 28 points, the rail lines up with them.", targetApp: "Claude", status: "pasted"),
+            MurmurDictation(id: 2, createdAt: now.addingTimeInterval(-64 * minute),
+                            text: "Book the venue walkthrough for Tuesday at four.", targetApp: "Notes", status: "pasted"),
+            MurmurDictation(id: 1, createdAt: now.addingTimeInterval(-90 * minute),
+                            text: "Testing the audio.", targetApp: "Claude", status: "pasted"),
+        ], total: 103)
+        try write(layout, expanded: true, store: store, page: .agents, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("13-notch-agents.png"))
+        try write(layout, expanded: true, store: store, page: .murmur, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("14-notch-murmur.png"))
+
+        let headsUps: [(String, ActivityContent)] = [
+            ("15-tray-added", .trayAdded(firstName: "Contact sheet.pdf", count: 1)),
+            ("16-usage-low", .usageLow(provider: .claude, leftPercent: 16)),
+            ("17-paste-failed", .pasteFailed(text: "Dr. Taylor.")),
+        ]
+        for (name, content) in headsUps {
+            let center = ActivityCenter(autoExpire: false)
+            center.post(content, duration: content.kind == .usageLow ? nil : 5)
+            try write(layout, expanded: false, store: store, activities: center,
+                      to: output.appendingPathComponent("\(name).png"))
+        }
     }
 
     private static let previewActions = IslandActions(
@@ -121,20 +171,6 @@ enum PreviewRenderer {
         return png
     }
 
-    /// The renderer can't draw ScrollView contents, so tiles get their own image.
-    private static func writeTiles(store: TrayStore, to url: URL) throws {
-        let actions = previewActions
-        let view = HStack(spacing: 8) {
-            ForEach(store.items) { item in
-                TrayTile(url: item.url, kind: .file, onRemove: {}, actions: actions, store: store)
-            }
-        }
-        .padding(IslandStyle.contentPadding)
-        .background(Color.black)
-        .environment(\.colorScheme, .dark)
-        try save(view, to: url)
-    }
-
     private static func scratchDefaults() throws -> UserDefaults {
         guard let defaults = UserDefaults(suiteName: "continent-preview-\(UUID().uuidString)") else {
             throw CocoaError(.featureUnsupported)
@@ -149,17 +185,21 @@ enum PreviewRenderer {
         error: String? = nil,
         activities: ActivityCenter? = nil,
         nowPlaying: NowPlayingStore? = nil,
+        page: IslandPage = .tray,
+        shelf: ShelfServices? = nil,
+        settings: AppSettings? = nil,
         to url: URL
     ) throws {
-        let settings = AppSettings(defaults: try scratchDefaults())
+        let settings = try settings ?? AppSettings(defaults: scratchDefaults())
         let model = IslandModel(
             layout: layout,
             settings: settings,
-            shelf: ShelfServices(settings: settings),
+            shelf: shelf ?? ShelfServices(settings: settings),
             activities: activities ?? ActivityCenter(autoExpire: false),
             nowPlaying: nowPlaying ?? NowPlayingStore()
         )
         model.isExpanded = expanded
+        model.page = page
         model.errorMessage = error
         let actions = previewActions
         // Grey backdrop standing in for a desktop, so the black island is visible.

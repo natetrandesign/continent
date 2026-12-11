@@ -25,7 +25,6 @@ struct ShelfView: View {
                         card(for: widget)
                     }
                 }
-                .padding(.horizontal, IslandStyle.sideInset)
             }
         }
     }

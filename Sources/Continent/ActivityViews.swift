@@ -72,6 +72,49 @@ struct CollapsedActivityView: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(IslandStyle.positive)
             }
+        case .trayAdded(let firstName, let count):
+            PeekRow(layout: layout) {
+                Image(systemName: "tray.and.arrow.down.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(IslandStyle.trayHue)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(firstName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IslandStyle.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(count == 1 ? "Added to tray" : "\(count) files added to tray")
+                        .font(.system(size: 11))
+                        .foregroundStyle(IslandStyle.trayHue)
+                }
+                Spacer(minLength: 8)
+            }
+        case .usageLow(let provider, let leftPercent):
+            UsageLowWings(provider: provider, leftPercent: leftPercent, layout: layout)
+        case .pasteFailed(let text):
+            PeekRow(layout: layout) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(IslandStyle.murmurHue)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(text)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IslandStyle.primaryText)
+                        .lineLimit(1)
+                    Text("Paste failed")
+                        .font(.system(size: 11))
+                        .foregroundStyle(IslandStyle.statusBad)
+                }
+                Spacer(minLength: 8)
+                // Clicking the island opens Murmur, where the row copies on click.
+                Text("OPEN")
+                    .font(IslandStyle.mono)
+                    .tracking(IslandStyle.monoTracking)
+                    .foregroundStyle(IslandStyle.statusBad)
+                    .padding(.horizontal, 6)
+                    .frame(height: 20)
+                    .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius).fill(IslandStyle.statusBad.opacity(0.16)))
+            }
         }
     }
 
@@ -100,6 +143,42 @@ struct NowPlayingWings: View {
         }
         .frame(height: layout.topBarHeight)
         .help("\(info.title) by \(info.artist)")
+    }
+}
+
+/// A plan window under 20%: the service on the left of the camera, what's left on the right.
+struct UsageLowWings: View {
+    let provider: AIProvider
+    let leftPercent: Int
+    let layout: IslandLayout
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(provider.name)
+                .font(provider == .claude
+                      ? .system(size: 12, weight: .medium, design: .serif)
+                      : .system(size: 12, weight: .semibold))
+                .foregroundStyle(provider == .claude ? IslandStyle.claudeCoral : IslandStyle.primaryText)
+                .lineLimit(1)
+                .frame(width: IslandMetrics.statusWingWidth)
+            Color.clear.frame(width: layout.collapsedRect.width)
+            HStack(spacing: 6) {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.10))
+                        Capsule().fill(IslandStyle.statusBad)
+                            .frame(width: geometry.size.width * CGFloat(leftPercent) / 100)
+                    }
+                }
+                .frame(width: 36, height: 4)
+                Text("\(leftPercent)%")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(IslandStyle.statusBad)
+            }
+            .frame(width: IslandMetrics.statusWingWidth)
+        }
+        .frame(height: layout.topBarHeight)
+        .help("\(provider.name) has \(leftPercent)% left in a plan window.")
     }
 }
 

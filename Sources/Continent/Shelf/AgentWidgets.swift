@@ -17,6 +17,10 @@ final class AIUsageFeed {
     }
 
     private(set) var states: [AIProvider: State] = [:]
+    /// When a provider last loaded.
+    private(set) var lastUpdated: Date?
+    /// Called after each provider loads, with every provider loaded so far.
+    @ObservationIgnored var onLoaded: (([ProviderUsage]) -> Void)?
 
     @ObservationIgnored private lazy var ticker = Ticker(every: 300) { [weak self] in self?.refresh() }
     /// Claude Code's token, kept so macOS doesn't ask about the Keychain on every refresh.
@@ -34,10 +38,26 @@ final class AIUsageFeed {
             Task {
                 do {
                     states[provider] = .loaded(try await fetch(provider))
+                    lastUpdated = .now
+                    onLoaded?(loadedUsage)
                 } catch {
                     states[provider] = .failed(error.localizedDescription)
                 }
             }
+        }
+    }
+
+    #if DEBUG
+    /// Preview renders only: show these numbers without fetching.
+    func showForPreview(_ usages: [ProviderUsage], updated: Date) {
+        for usage in usages { states[usage.provider] = .loaded(usage) }
+        lastUpdated = updated
+    }
+    #endif
+
+    private var loadedUsage: [ProviderUsage] {
+        AIProvider.allCases.compactMap { provider in
+            if case .loaded(let usage) = states[provider] { usage } else { nil }
         }
     }
 
@@ -241,7 +261,13 @@ private struct ProviderColumn: View {
 @Observable
 final class MurmurFeed {
     private(set) var recent: [MurmurDictation] = []
+    /// Every dictation in the history, for the strip at the top of the Murmur section.
+    private(set) var totalCount: Int?
     private(set) var errorMessage: String?
+    /// Called with each paste Murmur couldn't make, once, oldest first.
+    @ObservationIgnored var onPasteFailed: ((MurmurDictation) -> Void)?
+    /// The newest dictation seen so far. Nil until the history is first read.
+    @ObservationIgnored private var lastSeenID: Int64?
     /// Goes up each time the history changes, so open views can reload.
     private(set) var version = 0
 
@@ -268,13 +294,28 @@ final class MurmurFeed {
     func reload() {
         do {
             recent = try history.recent(limit: 30)
+            totalCount = try history.count()
             errorMessage = nil
+            for failure in MurmurDictation.newPasteFailures(in: recent, after: lastSeenID) {
+                onPasteFailed?(failure)
+            }
+            lastSeenID = max(recent.first?.id ?? 0, lastSeenID ?? 0)
         } catch {
             recent = []
+            totalCount = nil
             errorMessage = error.localizedDescription
         }
         version += 1
     }
+
+    #if DEBUG
+    /// Preview renders only: show these rows without reading Murmur's history.
+    func showForPreview(_ rows: [MurmurDictation], total: Int) {
+        recent = rows
+        totalCount = total
+        errorMessage = nil
+    }
+    #endif
 
     func copy(_ dictation: MurmurDictation) {
         NSPasteboard.general.clearContents()
