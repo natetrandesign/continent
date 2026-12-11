@@ -486,6 +486,7 @@ struct TrayRow: View {
 
 struct AgentsSection: View {
     let feed: AIUsageFeed
+    let showError: (String) -> Void
 
     var body: some View {
         VStack(spacing: 4) {
@@ -494,6 +495,7 @@ struct AgentsSection: View {
                 MonoLabel("Window").frame(width: 56, alignment: .leading)
                 Spacer(minLength: 0)
                 MonoLabel("Left").frame(width: 40, alignment: .trailing)
+                    .help("Green 50% or more, yellow under 50%, red under 20%.")
                 MonoLabel("Resets").frame(width: 96, alignment: .trailing)
             }
             VStack(spacing: 0) {
@@ -503,13 +505,10 @@ struct AgentsSection: View {
                             if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
                         }
                 }
+                AppOnlyRow(showError: showError)
+                    .overlay(alignment: .top) { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
             }
             Spacer(minLength: 0)
-            Text("Green 50% or more, yellow under 50%, red under 20%.")
-                .font(.system(size: 11))
-                .foregroundStyle(IslandStyle.secondaryText)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { if feed.states.isEmpty { feed.refresh() } }
     }
@@ -541,17 +540,18 @@ private struct ProviderRows: View {
             }
         case .loaded(let usage):
             ForEach(Array(usage.windows.enumerated()), id: \.offset) { index, window in
-                windowRow(window, index: index, plan: usage.plan)
+                windowRow(window, index: index)
             }
         }
     }
 
-    private func windowRow(_ window: UsageWindow, index: Int, plan: String?) -> some View {
+    private func windowRow(_ window: UsageWindow, index: Int) -> some View {
         let level = UsageLevel(leftPercent: window.leftPercent)
         let color = IslandStyle.color(for: level)
         return HStack(spacing: 12) {
             Group {
-                if index == 0 { name } else if index == 1, let plan { MonoLabel(plan) } else { Color.clear }
+                // The service name once, on its first row; no plan names.
+                if index == 0 { name } else { Color.clear }
             }
             .frame(width: 64, alignment: .leading)
             MonoLabel(window.label).frame(width: 56, alignment: .leading)
@@ -603,6 +603,79 @@ private struct ProviderRows: View {
             return minutes < 60 ? "In \(max(minutes, 1))m" : "In \(minutes / 60)h \(minutes % 60)m"
         }
         return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+}
+
+/// Services that don't share their plan limits with other apps. Their row opens the app,
+/// where the limits are shown. Names and colors only: no logos.
+enum AppOnlyService: CaseIterable {
+    case gemini
+    case grok
+
+    var name: String {
+        switch self {
+        case .gemini: "Gemini"
+        case .grok: "Grok"
+        }
+    }
+
+    var nameColor: Color {
+        switch self {
+        case .gemini: Color(red: 0x47 / 255, green: 0x96 / 255, blue: 0xE3 / 255)
+        case .grok: IslandStyle.primaryText
+        }
+    }
+
+    /// The installed app, or nil. Grok is a Safari web app, so it's found by name, not bundle id.
+    var appURL: URL? {
+        switch self {
+        case .gemini:
+            return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.GeminiMacOS")
+        case .grok:
+            let folders = [
+                URL(fileURLWithPath: "/Applications", isDirectory: true),
+                FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true),
+            ]
+            return folders.map { $0.appendingPathComponent("Grok.app") }
+                .first { FileManager.default.fileExists(atPath: $0.path) }
+        }
+    }
+}
+
+/// Gemini and Grok on one row: each name, then a link that opens its app.
+private struct AppOnlyRow: View {
+    let showError: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(AppOnlyService.allCases, id: \.self) { service in
+                HStack(spacing: 12) {
+                    Text(service.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(service.nameColor)
+                        .lineLimit(1)
+                        .frame(width: 64, alignment: .leading)
+                    if let url = service.appURL {
+                        BandButton(title: "Open", help: "\(service.name) shows its limits only in its own app. Opens it.") {
+                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                                guard let error else { return }
+                                DispatchQueue.main.async {
+                                    showError("Couldn't open \(service.name): \(error.localizedDescription)")
+                                }
+                            }
+                        }
+                        // Text lines up with the Window column; the padding is the hover fill.
+                        .padding(.leading, -6)
+                    } else {
+                        MonoLabel("Not installed")
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            MonoLabel("Limits in app")
+        }
+        .padding(.horizontal, 8)
+        .frame(height: IslandStyle.rowHeight)
     }
 }
 

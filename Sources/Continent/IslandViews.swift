@@ -97,7 +97,7 @@ struct TrayPanelView: View {
     @ViewBuilder private var section: some View {
         switch model.page {
         case .tray: TraySection(model: model, store: store, actions: actions)
-        case .agents: AgentsSection(feed: model.shelf.aiUsage)
+        case .agents: AgentsSection(feed: model.shelf.aiUsage, showError: actions.showError)
         case .murmur: MurmurSection(feed: model.shelf.murmur)
         case .shelf: ShelfView(settings: model.settings, services: model.shelf, actions: actions)
         }
