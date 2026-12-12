@@ -13,23 +13,6 @@ struct CollapsedActivityView: View {
         switch activity.content {
         case .nowPlaying(let info):
             NowPlayingWings(info: info, layout: layout)
-        case .trackChanged(let info):
-            PeekRow(layout: layout) {
-                Artwork(data: info.artwork, size: 30, cornerRadius: 6)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(info.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(IslandStyle.primaryText)
-                        .lineLimit(1)
-                    Text(info.artist.isEmpty ? info.source.displayName : info.artist)
-                        .font(.system(size: 11))
-                        .foregroundStyle(IslandStyle.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Waveform(isPlaying: info.isPlaying)
-                    .frame(width: 20, height: 14)
-            }
         case .batteryFull:
             StatusWings(layout: layout, help: "Fully charged") {
                 BatteryGlyph(percent: 100, color: IslandStyle.positive)
@@ -64,30 +47,29 @@ struct CollapsedActivityView: View {
                 PulsingDot(color: IslandStyle.statusWarn)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(request.agent) wants to use \(request.toolName)")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(IslandStyle.bodyMedium)
                         .foregroundStyle(IslandStyle.primaryText)
                         .lineLimit(1)
                     Text(request.detail.isEmpty ? request.project : request.detail)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(IslandStyle.note)
                         .foregroundStyle(IslandStyle.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
                 // Approving takes the open island, where the buttons wait before they work.
-                Text("REVIEW")
-                    .font(IslandStyle.mono)
-                    .tracking(IslandStyle.monoTracking)
+                Text("Review")
+                    .font(IslandStyle.label)
                     .foregroundStyle(IslandStyle.statusWarn)
-                    .padding(.horizontal, 6)
-                    .frame(height: 20)
-                    .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius).fill(IslandStyle.statusWarn.opacity(0.16)))
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .background(Capsule().fill(IslandStyle.statusWarn.opacity(0.16)))
             }
         case .agentRunning(let summary):
             HStack(spacing: 0) {
                 Image(systemName: "terminal")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(IslandStyle.claudeCoral)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(IslandStyle.primaryText)
                     .frame(width: IslandMetrics.wingWidth)
                 Color.clear.frame(width: layout.collapsedRect.width)
                 AgentStateMark(state: summary.state)
@@ -97,13 +79,12 @@ struct CollapsedActivityView: View {
             .help(AgentText.summary(summary))
         case .volume(let level, let muted):
             PeekRow(layout: layout) {
-                Image(systemName: Self.volumeSymbol(level: level, muted: muted))
-                    .font(.system(size: 14, weight: .semibold))
+                SwapSymbol(name: Self.volumeSymbol(level: level, muted: muted), size: 14, weight: .medium)
                     .foregroundStyle(IslandStyle.primaryText)
                     .frame(width: 22)
                 LevelBar(value: muted ? 0 : level)
                 Text(muted ? "Muted" : "\(Int((level * 100).rounded()))%")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(IslandStyle.label)
                     .foregroundStyle(IslandStyle.secondaryText)
                     .monospacedDigit()
                     .frame(width: 44, alignment: .trailing)
@@ -118,7 +99,7 @@ struct CollapsedActivityView: View {
             StatusWings(layout: layout, help: "Charging") {
                 BatteryGlyph(percent: percent, color: accent, charging: true)
             } value: {
-                TintedValue(text: "\(percent)%", tint: accent)
+                TintedValue(text: "\(percent)%", tint: accent, textColor: IslandStyle.primaryText)
             }
         case .download(let fileName, let byteCount, let folderName):
             // The progress ring's finish: the file's icon and a check, for a moment.
@@ -135,17 +116,17 @@ struct CollapsedActivityView: View {
         case .trayAdded(let firstName, let count):
             PeekRow(layout: layout) {
                 Image(systemName: "tray.and.arrow.down.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(IslandStyle.trayHue)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(IslandStyle.primaryText)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(firstName)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(IslandStyle.bodyMedium)
                         .foregroundStyle(IslandStyle.primaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(count == 1 ? "Added to tray" : "\(count) files added to tray")
-                        .font(.system(size: 11))
-                        .foregroundStyle(IslandStyle.trayHue)
+                        .font(IslandStyle.note)
+                        .foregroundStyle(IslandStyle.secondaryText)
                 }
                 Spacer(minLength: 8)
             }
@@ -154,26 +135,25 @@ struct CollapsedActivityView: View {
         case .pasteFailed(let text):
             PeekRow(layout: layout) {
                 Image(systemName: "waveform")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(IslandStyle.murmurHue)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(IslandStyle.primaryText)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(text)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(IslandStyle.bodyMedium)
                         .foregroundStyle(IslandStyle.primaryText)
                         .lineLimit(1)
                     Text("Paste failed")
-                        .font(.system(size: 11))
+                        .font(IslandStyle.note)
                         .foregroundStyle(IslandStyle.statusBad)
                 }
                 Spacer(minLength: 8)
                 // Clicking the island opens Murmur, where the row copies on click.
-                Text("OPEN")
-                    .font(IslandStyle.mono)
-                    .tracking(IslandStyle.monoTracking)
+                Text("Open")
+                    .font(IslandStyle.label)
                     .foregroundStyle(IslandStyle.statusBad)
-                    .padding(.horizontal, 6)
-                    .frame(height: 20)
-                    .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius).fill(IslandStyle.statusBad.opacity(0.16)))
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .background(Capsule().fill(IslandStyle.statusBad.opacity(0.16)))
             }
         }
     }
@@ -209,13 +189,14 @@ struct DualWings: View {
 struct CompactCapsule: View {
     let activity: LiveActivity
     let layout: IslandLayout
+    @Environment(\.islandAccent) private var accent
 
     private var glyphSize: CGFloat { max(14, layout.topBarHeight - 14) }
 
     var body: some View {
         HStack(spacing: 6) {
             switch activity.content {
-            case .nowPlaying(let info), .trackChanged(let info):
+            case .nowPlaying(let info):
                 Artwork(data: info.artwork, size: glyphSize, cornerRadius: 4)
                 Waveform(isPlaying: info.isPlaying).frame(width: 18, height: glyphSize * 0.7)
             case .volume(let level, let muted):
@@ -225,7 +206,7 @@ struct CompactCapsule: View {
                 symbol(percent <= 10 ? "battery.0percent" : "battery.25percent", color: IslandStyle.danger)
                 value("\(percent)%", color: IslandStyle.danger)
             case .charging(let percent):
-                symbol("bolt.fill", color: IslandStyle.positive)
+                symbol("bolt.fill", color: accent)
                 value("\(percent)%")
             case .batteryFull:
                 symbol("battery.100percent", color: IslandStyle.positive)
@@ -237,22 +218,22 @@ struct CompactCapsule: View {
                 symbol("arrow.down.doc.fill")
                 symbol("checkmark", color: IslandStyle.positive)
             case .trayAdded(_, let count):
-                symbol("tray.and.arrow.down.fill", color: IslandStyle.trayHue)
-                value("\(count)", color: IslandStyle.trayHue)
+                symbol("tray.and.arrow.down.fill")
+                value("\(count)")
             case .usageLow(let provider, let leftPercent):
                 value(provider == .claude ? "Claude" : "GPT")
                 value("\(leftPercent)%", color: IslandStyle.statusBad)
             case .pasteFailed:
-                symbol("waveform", color: IslandStyle.murmurHue)
+                symbol("waveform")
                 symbol("exclamationmark", color: IslandStyle.statusBad)
             case .headphones(let battery):
                 symbol(battery.model.symbolName)
                 value(battery.summary.map { "\($0)%" } ?? "--")
             case .agentApproval:
-                symbol("terminal", color: IslandStyle.claudeCoral)
+                symbol("terminal")
                 PulsingDot(color: IslandStyle.statusWarn)
             case .agentRunning(let summary):
-                symbol("terminal", color: IslandStyle.claudeCoral)
+                symbol("terminal")
                 AgentStateMark(state: summary.state)
             }
         }
@@ -261,13 +242,13 @@ struct CompactCapsule: View {
 
     private func symbol(_ name: String, color: Color = IslandStyle.primaryText) -> some View {
         Image(systemName: name)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(color)
     }
 
     private func value(_ text: String, color: Color = IslandStyle.secondaryText) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .font(IslandStyle.label.monospacedDigit())
             .foregroundStyle(color)
             .lineLimit(1)
     }
@@ -281,19 +262,19 @@ struct ProgressRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color.white.opacity(0.16), lineWidth: 2.5)
+            Circle().stroke(IslandStyle.surfaceHover, lineWidth: 2.5)
             if let fraction {
                 Circle()
                     .trim(from: 0, to: fraction)
                     .stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(.easeOut(duration: 0.3), value: fraction)
+                    .animation(IslandStyle.valueCurve, value: fraction)
             } else {
                 Circle()
                     .trim(from: 0, to: 0.28)
                     .stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(spinning ? 360 : 0))
-                    .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: spinning)
+                    .animation(IslandStyle.spinner, value: spinning)
                     .onAppear { spinning = true }
             }
         }
@@ -310,7 +291,7 @@ struct PulsingDot: View {
             .fill(color)
             .frame(width: 8, height: 8)
             .opacity(bright ? 1 : 0.35)
-            .animation(.easeInOut(duration: 0.8).repeatForever(), value: bright)
+            .animation(IslandStyle.pulseCurve, value: bright)
             .onAppear { bright = true }
     }
 }
@@ -351,10 +332,10 @@ struct HeadphoneLevels: View {
         if let percent {
             HStack(spacing: 3) {
                 if !label.isEmpty {
-                    Text(label).font(.system(size: 10)).foregroundStyle(IslandStyle.secondaryText)
+                    Text(label).font(IslandStyle.label).foregroundStyle(IslandStyle.secondaryText)
                 }
                 Text("\(percent)%")
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .font(IslandStyle.bodyMedium.monospacedDigit())
                     .foregroundStyle(percent <= 20 ? IslandStyle.danger : IslandStyle.primaryText)
             }
             .fixedSize()
@@ -419,24 +400,22 @@ struct UsageLowWings: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(provider.name)
-                .font(provider == .claude
-                      ? .system(size: 12, weight: .medium, design: .serif)
-                      : .system(size: 12, weight: .semibold))
-                .foregroundStyle(provider == .claude ? IslandStyle.claudeCoral : IslandStyle.primaryText)
+                .font(IslandStyle.bodyMedium)
+                .foregroundStyle(IslandStyle.primaryText)
                 .lineLimit(1)
                 .frame(width: IslandMetrics.statusWingWidth)
             Color.clear.frame(width: layout.collapsedRect.width)
             HStack(spacing: 6) {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.10))
+                        Capsule().fill(IslandStyle.hairline)
                         Capsule().fill(IslandStyle.statusBad)
                             .frame(width: geometry.size.width * CGFloat(leftPercent) / 100)
                     }
                 }
                 .frame(width: 36, height: 4)
                 Text("\(leftPercent)%")
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(IslandStyle.bodyMedium.monospacedDigit())
                     .foregroundStyle(IslandStyle.statusBad)
             }
             .frame(width: IslandMetrics.statusWingWidth)
@@ -470,14 +449,16 @@ struct StatusWings<Icon: View, Value: View>: View {
 struct TintedValue: View {
     let text: String
     let tint: Color
+    /// White on an accent capsule keeps the number at full contrast; status values tint their text.
+    var textColor: Color?
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-            .foregroundStyle(tint)
+            .font(IslandStyle.bodyMedium.monospacedDigit())
+            .foregroundStyle(textColor ?? tint)
             .lineLimit(1)
             .padding(.horizontal, 8)
-            .frame(height: 20)
+            .frame(height: 24)
             .background(Capsule().fill(tint.opacity(0.18)))
     }
 }
@@ -540,7 +521,7 @@ struct LevelBar: View {
             }
         }
         .frame(height: 6)
-        .animation(.easeOut(duration: 0.12), value: value)
+        .animation(IslandStyle.pressSpring, value: value)
     }
 }
 
@@ -611,11 +592,11 @@ struct NowPlayingCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(info.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(IslandStyle.bodyMedium)
                         .foregroundStyle(IslandStyle.primaryText)
                         .lineLimit(1)
                     Text(info.artist.isEmpty ? info.source.displayName : info.artist)
-                        .font(.system(size: 11))
+                        .font(IslandStyle.note)
                         .foregroundStyle(IslandStyle.secondaryText)
                         .lineLimit(1)
                 }
@@ -631,8 +612,7 @@ struct NowPlayingCard: View {
         }
         .padding(Self.padding)
         .frame(width: 236, height: IslandStyle.tileSize.height)
-        .background(RoundedRectangle(cornerRadius: IslandStyle.tileRadius).fill(IslandStyle.surface))
-        .overlay(RoundedRectangle(cornerRadius: IslandStyle.tileRadius).strokeBorder(IslandStyle.border, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: IslandStyle.tileRadius, style: .continuous).fill(IslandStyle.surface))
     }
 
     private func control(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {

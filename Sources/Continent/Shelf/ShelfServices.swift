@@ -315,6 +315,13 @@ final class WeatherFeed {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var activeMinutes: Int?
 
+    #if DEBUG
+    func showForPreview(_ report: WeatherReport) {
+        self.report = report
+        isStale = false
+    }
+    #endif
+
     init(settings: AppSettings) {
         self.settings = settings
         // Shown until the first refresh, and if it fails (offline at launch).

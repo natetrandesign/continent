@@ -16,24 +16,26 @@ struct AgentSessionRow: View {
                 AgentStateMark(state: Self.summaryState(session.state))
                     .frame(width: 14)
                 Text(session.project)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(IslandStyle.bodyMedium)
                     .foregroundStyle(IslandStyle.primaryText)
                     .lineLimit(1)
-                    .frame(width: 110, alignment: .leading)
+                    .frame(width: 120, alignment: .leading)
                 Text(activity)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(IslandStyle.body)
                     .foregroundStyle(IslandStyle.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Spacer(minLength: 6)
+                Spacer(minLength: 8)
                 if session.linesAdded + session.linesRemoved > 0 {
-                    Text("+\(session.linesAdded)").font(.system(size: 11, design: .monospaced)).foregroundStyle(IslandStyle.statusGood)
-                    Text("-\(session.linesRemoved)").font(.system(size: 11, design: .monospaced)).foregroundStyle(IslandStyle.statusBad)
+                    // Lines changed are a change, so they keep green and red. Right-aligned digits.
+                    Text("+\(session.linesAdded)").font(IslandStyle.label.monospacedDigit()).foregroundStyle(IslandStyle.statusGood)
+                    Text("-\(session.linesRemoved)").font(IslandStyle.label.monospacedDigit()).foregroundStyle(IslandStyle.statusBad)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, IslandStyle.rowPaddingH)
             .frame(height: IslandStyle.rowHeight)
-            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius).fill(hovering ? IslandStyle.rowFill : .clear))
+            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous).fill(hovering ? IslandStyle.rowFill : .clear))
+            .animation(IslandStyle.hoverCurve, value: hovering)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -78,28 +80,27 @@ struct AgentTimeline: View {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(index == 0 ? IslandStyle.claudeCoral : IslandStyle.secondaryText.opacity(0.5))
-                            .frame(width: 5, height: 5)
+                            .fill(index == 0 ? IslandStyle.primaryText : IslandStyle.secondaryText.opacity(0.5))
+                            .frame(width: 4, height: 4)
                         Text(step.tool)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(IslandStyle.label)
                             .foregroundStyle(IslandStyle.primaryText)
                             .frame(width: 44, alignment: .leading)
                         Text(step.detail)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(IslandStyle.note)
                             .foregroundStyle(IslandStyle.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Spacer(minLength: 6)
+                        Spacer(minLength: 8)
                         Text(step.at, format: .relative(presentation: .numeric, unitsStyle: .narrow))
-                            .font(.system(size: 10).monospacedDigit())
+                            .font(IslandStyle.note.monospacedDigit())
                             .foregroundStyle(IslandStyle.secondaryText)
                     }
-                    .frame(height: 16)
+                    .frame(height: 14)
                 }
             }
-            .padding(.leading, 32)
-            .padding(.trailing, 8)
-            .padding(.bottom, 4)
+            .padding(.leading, 34)
+            .padding(.trailing, IslandStyle.rowPaddingH)
         }
     }
 }
@@ -112,34 +113,35 @@ struct AgentApprovalCard: View {
     @State private var armed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 PulsingDot(color: IslandStyle.statusWarn)
                 Text("\(request.agent) wants to use \(request.toolName) in \(request.project)")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(IslandStyle.hero)
                     .foregroundStyle(IslandStyle.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if hub.pending.count > 1 {
-                    MonoLabel("\(hub.pending.count) waiting")
+                    QuietLabel("\(hub.pending.count) waiting")
                 }
             }
             ScrollView {
                 Text(request.detail.isEmpty ? "(no arguments)" : request.detail)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(IslandStyle.note)
                     .foregroundStyle(IslandStyle.primaryText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(6)
-            .frame(height: 40)
-            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius).fill(IslandStyle.surface))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(height: 36)
+            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous).fill(IslandStyle.surface))
             HStack(spacing: 8) {
                 Text("Unanswered after a minute, Claude Code asks in the terminal instead.")
-                    .font(.system(size: 10))
+                    .font(IslandStyle.note)
                     .foregroundStyle(IslandStyle.secondaryText)
                     .lineLimit(1)
-                Spacer(minLength: 6)
+                Spacer(minLength: 8)
                 Button("Deny") { hub.decide(request.id, .deny(reason: "Denied in Continent.")) }
                     .buttonStyle(IslandTextButtonStyle())
                 Button("Approve") { hub.decide(request.id, .allow) }
@@ -147,6 +149,7 @@ struct AgentApprovalCard: View {
             }
             .disabled(!armed)
             .opacity(armed ? 1 : 0.5)
+            .animation(IslandStyle.hoverCurve, value: armed)
         }
         .task(id: request.id) {
             armed = false
@@ -172,13 +175,13 @@ struct NotesSection: View {
                 }
             }
             .frame(width: 150)
-            Rectangle().fill(IslandStyle.border).frame(width: 1)
+            Rectangle().fill(IslandStyle.hairline).frame(width: 1)
             if feed.openNote != nil {
                 MarkdownEditor(text: Binding(get: { feed.text }, set: { feed.text = $0 }))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(feed.errorMessage ?? "Pick a note, or start a new one.")
-                        .font(.system(size: 12))
+                        .font(IslandStyle.body)
                         .foregroundStyle(feed.errorMessage == nil ? IslandStyle.secondaryText : IslandStyle.danger)
                     Button("New note", action: feed.newNote).buttonStyle(IslandPillButtonStyle())
                 }
@@ -201,18 +204,19 @@ private struct NoteListRow: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(note.title)
-                    .font(.system(size: 12, weight: isOpen ? .semibold : .regular))
+                    .font(isOpen ? IslandStyle.bodyMedium : IslandStyle.body)
                     .foregroundStyle(IslandStyle.primaryText)
                     .lineLimit(1)
                 Text(note.modified.formatted(.relative(presentation: .named)))
-                    .font(.system(size: 10))
+                    .font(IslandStyle.note)
                     .foregroundStyle(IslandStyle.secondaryText)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
+            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous)
                 .fill(isOpen ? IslandStyle.surfaceHover : (hovering ? IslandStyle.rowFill : .clear)))
+            .animation(IslandStyle.hoverCurve, value: hovering)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -265,13 +269,13 @@ struct DownloadRow: View {
             }
             .frame(width: 16, height: 16)
             Text(download.fileName)
-                .font(.system(size: 12, weight: .semibold))
+                .font(IslandStyle.body)
                 .foregroundStyle(IslandStyle.primaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Spacer(minLength: 6)
+            Spacer(minLength: 8)
             Text(detail)
-                .font(.system(size: 11).monospacedDigit())
+                .font(IslandStyle.label.monospacedDigit())
                 .foregroundStyle(IslandStyle.secondaryText)
                 .lineLimit(1)
             Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([download.url]) }
@@ -282,9 +286,9 @@ struct DownloadRow: View {
                 .disabled(download.progress != nil)
                 .help(download.progress != nil ? "Opens once the download finishes" : "Open the file")
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, IslandStyle.rowPaddingH)
         .frame(height: IslandStyle.rowHeight)
-        .islandCard(radius: IslandStyle.rowRadius)
+        .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous).fill(IslandStyle.surface))
     }
 
     private var detail: String {

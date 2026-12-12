@@ -110,7 +110,7 @@ struct FloatingPlayerView: View {
         .background(Color(red: 0.072, green: 0.078, blue: 0.098), in: RoundedRectangle(cornerRadius: radius))
         .overlay {
             RoundedRectangle(cornerRadius: radius)
-                .strokeBorder(IslandStyle.border, lineWidth: 1)
+                .strokeBorder(IslandStyle.hairline, lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .preferredColorScheme(.dark)

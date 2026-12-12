@@ -33,15 +33,6 @@ struct SeatTests {
         #expect(center.seats.map(\.kind) == [.download, .nowPlaying])
     }
 
-    @Test func aTrackTitleCardStandsInForTheSong() {
-        let clock = Clock()
-        let center = center(clock)
-        center.post(.nowPlaying(song))
-        center.post(.trackChanged(song), duration: 3)
-        #expect(center.seats.map(\.kind) == [.trackChanged])
-        #expect(CollapsedPresentation(seats: center.seats) == .peek)
-    }
-
     @Test func singleActivitiesKeepTheirShape() {
         let clock = Clock()
         let center = center(clock)
@@ -297,5 +288,21 @@ struct ForecastTests {
     @Test func lastLineWithoutNewlineEnds() {
         // Regression: this used to loop forever.
         #expect(kinds("a\n**b**", "**b**") == [.bold])
+    }
+}
+
+@Suite struct TemperatureBandTests {
+    @Test func bandsInFahrenheit() {
+        #expect(TemperatureBand(20, unit: .fahrenheit) == .freezing)
+        #expect(TemperatureBand(45, unit: .fahrenheit) == .cold)
+        #expect(TemperatureBand(60, unit: .fahrenheit) == .mild)
+        #expect(TemperatureBand(75, unit: .fahrenheit) == .warm)
+        #expect(TemperatureBand(95, unit: .fahrenheit) == .hot)
+    }
+
+    @Test func celsiusConvertsFirst() {
+        #expect(TemperatureBand(0, unit: .celsius) == .freezing)
+        #expect(TemperatureBand(16, unit: .celsius) == .mild)
+        #expect(TemperatureBand(30, unit: .celsius) == .hot)
     }
 }

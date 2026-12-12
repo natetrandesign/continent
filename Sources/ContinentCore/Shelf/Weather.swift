@@ -238,3 +238,19 @@ extension Array {
         indices.contains(index) ? self[index] : nil
     }
 }
+
+/// How warm a temperature feels, for coloring the forecast. Bands are in °F.
+public enum TemperatureBand: Int, CaseIterable, Sendable {
+    case freezing, cold, mild, warm, hot
+
+    public init(_ value: Double, unit: TemperatureUnit) {
+        let fahrenheit = unit == .fahrenheit ? value : value * 9 / 5 + 32
+        switch fahrenheit {
+        case ..<33: self = .freezing
+        case ..<50: self = .cold
+        case ..<68: self = .mild
+        case ..<82: self = .warm
+        default: self = .hot
+        }
+    }
+}

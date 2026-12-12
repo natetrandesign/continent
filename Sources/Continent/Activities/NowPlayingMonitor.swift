@@ -193,17 +193,13 @@ final class NowPlayingMonitor {
         if let previous = store.current, previous.isSameTrack(as: info) {
             info.artwork = previous.artwork
         } else {
-            // A new song while one was already showing: drop its title below the camera.
-            if store.current != nil && info.isPlaying {
-                activities.post(.trackChanged(info), duration: Self.titleCardDuration)
-            }
+            // A new song only swaps the art beside the camera; the island keeps its height.
             loadArtwork(for: info)
         }
         store.current = info
         publish(info)
     }
 
-    static let titleCardDuration: TimeInterval = 3
     /// A paused song keeps its art beside the camera this long, then steps aside.
     static let pausedLinger: TimeInterval = 10
 
@@ -232,9 +228,6 @@ final class NowPlayingMonitor {
             current.artwork = data
             self.store.current = current
             self.publish(current)
-            if case .trackChanged(let shown) = self.activities.content(of: .trackChanged), shown.isSameTrack(as: current) {
-                self.activities.post(.trackChanged(current), duration: 2)
-            }
         }
     }
 

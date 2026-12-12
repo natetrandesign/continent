@@ -135,7 +135,6 @@ enum PreviewRenderer {
             ("32-download-progress", [.downloadProgress(progress)]),
             ("33-headphones", [.headphones(pods)]),
             ("35-agent-approval", [.agentApproval(approval)]),
-            ("36-track-changed", [.trackChanged(track)]),
             ("37-battery-full", [.batteryFull]),
         ]
         for (name, contents) in cards {
@@ -185,6 +184,21 @@ enum PreviewRenderer {
         ShelfView.drawsWithoutScrolling = true
         try write(layout, expanded: true, store: store, page: .shelf, shelf: shelf, settings: settings,
                   to: output.appendingPathComponent("42-notch-shelf-notes-batteries.png"))
+
+        // A forecast that crosses every temperature band.
+        let start = Date(timeIntervalSince1970: 1_765_450_800).timeIntervalSinceReferenceDate
+        let temps: [Double] = [31, 38, 44, 52, 61, 66, 72, 79, 85, 88, 80, 70]
+        let hours: [[String: Any]] = temps.enumerated().map { index, value in
+            ["time": start + Double(index) * 3600, "temperature": value, "code": [0, 2, 3, 61][index % 4], "isDay": true]
+        }
+        let json: [String: Any] = ["temperature": 61.0, "high": 88.0, "low": 31.0, "code": 2, "isDay": true,
+                                   "fetchedAt": start, "hours": hours, "days": [[String: Any]]()]
+        let report = try JSONDecoder().decode(WeatherReport.self, from: JSONSerialization.data(withJSONObject: json))
+        settings.temperatureUnit = .fahrenheit
+        shelf.weather.showForPreview(report)
+        settings.shelf = ShelfLayout([.weather, .batteries])
+        try write(layout, expanded: true, store: store, page: .shelf, shelf: shelf, settings: settings,
+                  to: output.appendingPathComponent("43-notch-shelf-weather.png"))
         ShelfView.drawsWithoutScrolling = false
     }
 

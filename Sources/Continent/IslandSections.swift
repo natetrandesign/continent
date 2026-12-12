@@ -30,22 +30,10 @@ extension IslandPage {
         case .notes: "note.text"
         }
     }
-
-    /// Used on the section's rail icon and its peeks only.
-    var hue: Color {
-        switch self {
-        case .tray: IslandStyle.trayHue
-        case .agents: IslandStyle.agentsHue
-        case .murmur: IslandStyle.murmurHue
-        case .shelf: IslandStyle.shelfHue
-        case .music: IslandStyle.musicHue
-        case .notes: IslandStyle.notesHue
-        }
-    }
 }
 
-/// Small uppercase monospaced label: column names, kinds, sizes, times.
-struct MonoLabel: View {
+/// A quiet sentence-case label: column names, kinds, times. 11 point medium, secondary.
+struct QuietLabel: View {
     let text: String
     var color: Color = IslandStyle.secondaryText
 
@@ -55,9 +43,9 @@ struct MonoLabel: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
-            .font(IslandStyle.mono)
-            .tracking(IslandStyle.monoTracking)
+        Text(text)
+            .font(IslandStyle.label)
+            .monospacedDigit()
             .foregroundStyle(color)
             .lineLimit(1)
     }
@@ -69,15 +57,15 @@ struct KeyCap: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, design: .monospaced))
+            .font(IslandStyle.label)
             .foregroundStyle(IslandStyle.primaryText)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 8)
             .frame(minWidth: 20, minHeight: 20)
-            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius).fill(Color.white.opacity(0.10)))
+            .background(Capsule().fill(IslandStyle.tabFill))
     }
 }
 
-/// A plain text action in the strip beside the camera ("Clear", "Refresh").
+/// A plain text action in the strip beside the camera ("History", "Edit").
 struct BandButton: View {
     let title: String
     var systemName: String?
@@ -87,38 +75,41 @@ struct BandButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 if let systemName {
-                    Image(systemName: systemName).font(.system(size: 10, weight: .semibold))
+                    Image(systemName: systemName).font(IslandStyle.label)
                 }
-                Text(title.uppercased())
-                    .font(IslandStyle.mono)
-                    .tracking(IslandStyle.monoTracking)
+                Text(title).font(IslandStyle.label)
             }
             .foregroundStyle(hovering ? IslandStyle.primaryText : IslandStyle.secondaryText)
-            .padding(.horizontal, 6)
-            .frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: IslandStyle.rowRadius).fill(hovering ? IslandStyle.rowFill : .clear))
-            .contentShape(Rectangle())
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Capsule().fill(hovering ? IslandStyle.rowFill : .clear))
+            .contentShape(Capsule())
+            .animation(IslandStyle.hoverCurve, value: hovering)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandPressStyle())
         .help(help)
+        .accessibilityLabel(title)
         .onHover { hovering = $0 }
     }
 }
 
 // MARK: - Rail
 
-/// The sections as tabs in the strip left of the camera. Icons only, except the open
-/// section, which shows its name. Every tab names itself on hover.
+/// The sections as tabs in the strip left of the camera. The open section shows its icon and
+/// name on a capsule; the rest are icons. Every tab names itself on hover, and resting the
+/// pointer on one for a moment opens it, so a click is optional.
 struct IslandTabs: View {
     let model: IslandModel
     let store: TrayStore
+    @Namespace private var selection
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(IslandPage.allCases.filter(\.hasTab), id: \.self) { page in
-                IslandTab(page: page, isSelected: model.page == page, help: help(for: page), artwork: artwork(for: page)) {
+                IslandTab(page: page, isSelected: model.page == page, help: help(for: page),
+                          artwork: artwork(for: page), selection: selection) {
                     model.page = page
                 }
             }
@@ -152,44 +143,70 @@ struct IslandTab: View {
     let isSelected: Bool
     let help: String
     let artwork: Data?
+    let selection: Namespace.ID
     let select: () -> Void
     @State private var hovering = false
+    /// The pending hover selection, cancelled if the pointer leaves first.
+    @State private var dwell: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: select) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 icon
                 if isSelected {
                     Text(page.title)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(IslandStyle.bodyMedium)
                         .foregroundStyle(IslandStyle.primaryText)
                         .lineLimit(1)
                         .fixedSize()
+                        .transition(reduceMotion ? .opacity : .islandSwap)
                 }
             }
-            .padding(.horizontal, isSelected ? 7 : 0)
-            .frame(minWidth: 24, minHeight: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isSelected || hovering ? IslandStyle.rowFill : .clear)
-            )
-            .contentShape(Rectangle())
+            .padding(.horizontal, isSelected ? 8 : 0)
+            .frame(minWidth: 28, minHeight: 28)
+            .background {
+                if isSelected {
+                    Capsule().fill(IslandStyle.tabFill)
+                        .matchedGeometryEffect(id: "selectedTab", in: selection)
+                } else if hovering {
+                    Capsule().fill(IslandStyle.rowFill)
+                }
+            }
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandPressStyle())
         .help(help)
         .accessibilityLabel(page.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onHover { hovering = $0 }
+        .animation(IslandStyle.hoverCurve, value: hovering)
+        .onHover(perform: pointerMoved)
+        .onDisappear { dwell?.cancel() }
+    }
+
+    private func pointerMoved(_ inside: Bool) {
+        hovering = inside
+        dwell?.cancel()
+        dwell = nil
+        guard inside, !isSelected else { return }
+        dwell = Task { @MainActor in
+            do {
+                try await Task.sleep(for: IslandStyle.tabDwell)
+            } catch {
+                return  // the pointer left first
+            }
+            select()
+        }
     }
 
     @ViewBuilder private var icon: some View {
         if let artwork {
-            Artwork(data: artwork, size: 14, cornerRadius: 3)
+            Artwork(data: artwork, size: 16, cornerRadius: 4)
         } else {
             Image(systemName: page.symbolName)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(page.hue)
-                .frame(width: 14)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isSelected ? IslandStyle.primaryText : IslandStyle.secondaryText)
+                .frame(width: 16)
         }
     }
 }
@@ -199,7 +216,7 @@ struct ColumnHeader<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 12) { content }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, IslandStyle.rowPaddingH)
             .frame(height: IslandStyle.headerHeight)
     }
 }
@@ -227,9 +244,9 @@ struct TraySection: View {
         } else {
             VStack(spacing: 4) {
                 ColumnHeader {
-                    MonoLabel("Name").padding(.leading, 24).frame(maxWidth: .infinity, alignment: .leading)
-                    MonoLabel("Kind").frame(width: 48, alignment: .leading)
-                    MonoLabel("Size").frame(width: 64, alignment: .trailing)
+                    QuietLabel("Name").padding(.leading, 24).frame(maxWidth: .infinity, alignment: .leading)
+                    QuietLabel("Kind").frame(width: 56, alignment: .leading)
+                    QuietLabel("Size").frame(width: 64, alignment: .trailing)
                 }
                 rows
             }
@@ -312,59 +329,61 @@ struct TrayRow: View {
                         .frame(width: 16, height: 16)
                     if kind == .pinnedFolder {
                         Image(systemName: "pin.fill")
-                            .font(.system(size: 6, weight: .bold))
+                            .font(.system(size: 7, weight: .bold))
                             .foregroundStyle(IslandStyle.primaryText)
                             .offset(x: 3, y: 2)
                     }
                 }
                 Text(url.lastPathComponent)
-                    .font(.system(size: 12))
+                    .font(IslandStyle.body)
                     .foregroundStyle(IslandStyle.primaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
-                if isNew { MonoLabel("New", color: IslandStyle.statusGood) }
+                if isNew { QuietLabel("New", color: IslandStyle.statusGood) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let progress = runner.progress(for: url) {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
                     Text(progress)
-                        .font(.system(size: 11))
+                        .font(IslandStyle.label)
                         .foregroundStyle(IslandStyle.secondaryText)
                         .lineLimit(1)
                 }
-                .frame(width: 124, alignment: .trailing)
+                .frame(width: 132, alignment: .trailing)
             } else {
-                MonoLabel(Self.kindText(url, isDirectory: isDirectory)).frame(width: 48, alignment: .leading)
+                QuietLabel(Self.kindText(url, isDirectory: isDirectory)).frame(width: 56, alignment: .leading)
                 Group {
                     if hovering {
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(IslandStyle.primaryText)
-                                .frame(width: 18, height: 18)
-                                .background(Circle().fill(Color(white: 0.24)))
+                                .frame(width: 20, height: 20)
+                                .background(Circle().fill(IslandStyle.surfaceHover))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(IslandPressStyle())
                         .help(kind == .pinnedFolder ? "Unpin folder" : "Remove from tray")
                     } else {
-                        MonoLabel(Self.sizeText(url, isDirectory: isDirectory))
+                        QuietLabel(Self.sizeText(url, isDirectory: isDirectory))
                     }
                 }
                 .frame(width: 64, alignment: .trailing)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, IslandStyle.rowPaddingH)
         .frame(height: IslandStyle.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
+            RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous)
                 .fill(hovering || isDropTarget ? IslandStyle.rowFill : .clear)
         )
+        // The outline is only for a drag landing on a pinned folder; hover is just the lighter fill.
         .overlay(
-            RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
-                .strokeBorder(isDropTarget ? IslandStyle.dropHighlight : (hovering ? IslandStyle.focusRing : .clear), lineWidth: 1)
+            RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous)
+                .strokeBorder(isDropTarget ? IslandStyle.dropHighlight : .clear, lineWidth: 1)
         )
+        .animation(IslandStyle.hoverCurve, value: hovering)
         .opacity(isOffline ? 0.45 : 1)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -408,7 +427,7 @@ struct TrayRow: View {
         if isDirectory && url.pathExtension.isEmpty { return "Folder" }
         let ext = url.pathExtension
         if ext.isEmpty { return "File" }
-        return ext.lowercased() == "jpg" ? "JPEG" : ext
+        return ext.lowercased() == "jpg" ? "JPEG" : ext.uppercased()
     }
 
     /// File size, or empty for a folder (sizing one means walking it).
@@ -494,7 +513,7 @@ struct AgentsSection: View {
             ForEach(Array(AIProvider.allCases.enumerated()), id: \.element) { index, provider in
                 ProviderRow(provider: provider, state: feed.states[provider] ?? .loading)
                     .overlay(alignment: .top) {
-                        if index > 0 { Rectangle().fill(IslandStyle.rowFill).frame(height: 1) }
+                        if index > 0 { Rectangle().fill(IslandStyle.hairline).frame(height: 1) }
                     }
             }
         }
@@ -505,17 +524,18 @@ struct AgentsSection: View {
 private struct ProviderRow: View {
     let provider: AIProvider
     let state: AIUsageFeed.State
+    @Environment(\.islandAccent) private var accent
 
     var body: some View {
-        HStack(spacing: 12) {
-            name.frame(width: 64, alignment: .leading)
+        HStack(spacing: 16) {
+            name.frame(width: 60, alignment: .leading)
             switch state {
             case .loading:
                 ProgressView().controlSize(.mini)
                 Spacer(minLength: 0)
             case .failed(let message):
                 Text(message)
-                    .font(.system(size: 11))
+                    .font(IslandStyle.label)
                     .foregroundStyle(IslandStyle.statusBad)
                     .lineLimit(1)
                     .help(message)
@@ -527,43 +547,43 @@ private struct ProviderRow: View {
                 if usage.windows.count < 2 { Spacer(minLength: 0) }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, IslandStyle.rowPaddingH)
         .frame(height: IslandStyle.rowHeight)
         .accessibilityElement(children: .combine)
     }
 
-    /// "5 HOURS", a bar of what's left, the percent, and when it resets.
+    /// "5 hours", a bar of what's left, the percent, and when it resets.
     private func windowCell(_ window: UsageWindow) -> some View {
         let level = UsageLevel(leftPercent: window.leftPercent)
-        let color = IslandStyle.color(for: level)
-        return HStack(spacing: 6) {
-            MonoLabel(window.label).frame(width: 52, alignment: .leading)
+        let tint = IslandStyle.meterColor(for: level, accent: accent)
+        return HStack(spacing: 8) {
+            QuietLabel(window.label).frame(width: 42, alignment: .leading)
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.10))
-                    Capsule().fill(color).frame(width: geometry.size.width * window.leftPercent / 100)
+                    Capsule().fill(tint).frame(width: geometry.size.width * window.leftPercent / 100)
+                        .animation(IslandStyle.valueCurve, value: window.leftPercent)
                 }
             }
             .frame(height: 4)
+            // White while there is plenty left; yellow and red only as the window runs low.
             Text("\(Int(window.leftPercent.rounded()))%")
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(color)
+                .font(IslandStyle.body.monospacedDigit())
+                .foregroundStyle(level == .plenty ? IslandStyle.primaryText : tint)
                 .frame(width: 36, alignment: .trailing)
-                .help("Green 50% or more left, yellow under 50%, red under 20%.")
-            MonoLabel(window.resetsAt.map { Self.resetText($0) } ?? "")
-                .frame(width: 96, alignment: .trailing)
+                .help("Under 50% left turns yellow, under 20% red.")
+            QuietLabel(window.resetsAt.map { Self.resetText($0) } ?? "")
+                .frame(width: 76, alignment: .trailing)
                 .help(window.resetsAt?.formatted(date: .abbreviated, time: .shortened) ?? "")
         }
         .frame(maxWidth: .infinity)
     }
 
-    /// Each service's own color and type. Names and colors only: no logos.
+    /// Each service in the same type, so neither takes more of the row than the other.
     private var name: some View {
         Text(provider.name)
-            .font(provider == .claude
-                  ? .system(size: 13, weight: .medium, design: .serif)
-                  : .system(size: 13, weight: .semibold))
-            .foregroundStyle(provider == .claude ? IslandStyle.claudeCoral : IslandStyle.primaryText)
+            .font(IslandStyle.bodyMedium)
+            .foregroundStyle(IslandStyle.primaryText)
             .lineLimit(1)
     }
 
@@ -585,7 +605,7 @@ struct AgentsUpdatedNote: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            MonoLabel(text(now: context.date))
+            QuietLabel(text(now: context.date))
         }
     }
 
@@ -607,17 +627,17 @@ struct MurmurSection: View {
     var body: some View {
         if let error = feed.errorMessage {
             Text(error)
-                .font(.system(size: 12))
+                .font(IslandStyle.body)
                 .foregroundStyle(IslandStyle.statusBad)
                 .padding(.top, IslandStyle.headerHeight + 4)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, IslandStyle.rowPaddingH)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
             VStack(spacing: 4) {
                 ColumnHeader {
-                    MonoLabel("Time").frame(width: 64, alignment: .leading)
-                    MonoLabel("Dictation").frame(maxWidth: .infinity, alignment: .leading)
-                    MonoLabel("App").frame(width: 64, alignment: .trailing)
+                    QuietLabel("Time").frame(width: 56, alignment: .leading)
+                    QuietLabel("Dictation").frame(maxWidth: .infinity, alignment: .leading)
+                    QuietLabel("App").frame(width: 56, alignment: .trailing)
                 }
                 VStack(spacing: 0) {
                     ForEach(feed.recent.prefix(Self.rowLimit)) { dictation in
@@ -646,36 +666,35 @@ private struct DictationRow: View {
     var body: some View {
         Button(action: copy) {
             HStack(spacing: 12) {
-                MonoLabel(dictation.createdAt.map(Self.time) ?? "",
-                          color: dictation.pasteFailed ? IslandStyle.statusBad : IslandStyle.secondaryText)
-                    .frame(width: 64, alignment: .leading)
+                Text(dictation.createdAt.map(Self.time) ?? "")
+                    .font(IslandStyle.body.monospacedDigit())
+                    .foregroundStyle(dictation.pasteFailed ? IslandStyle.statusBad : IslandStyle.secondaryText)
+                    .lineLimit(1)
+                    .frame(width: 56, alignment: .leading)
                 Text(dictation.text)
-                    .font(.system(size: 12))
+                    .font(IslandStyle.body)
                     .foregroundStyle(IslandStyle.primaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Group {
                     if copied {
-                        MonoLabel("Copied", color: IslandStyle.statusGood)
+                        QuietLabel("Copied", color: IslandStyle.statusGood)
                     } else if dictation.pasteFailed {
-                        MonoLabel("Failed", color: IslandStyle.statusBad)
+                        QuietLabel("Failed", color: IslandStyle.statusBad)
                     } else {
-                        MonoLabel(dictation.targetApp ?? "")
+                        QuietLabel(dictation.targetApp ?? "")
                     }
                 }
-                .frame(width: 64, alignment: .trailing)
+                .frame(width: 56, alignment: .trailing)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, IslandStyle.rowPaddingH)
             .frame(height: IslandStyle.rowHeight)
             .background(
-                RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
+                RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous)
                     .fill(dictation.pasteFailed ? IslandStyle.statusBad.opacity(0.14) : (hovering ? IslandStyle.rowFill : .clear))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: IslandStyle.rowRadius)
-                    .strokeBorder(hovering ? IslandStyle.focusRing : .clear, lineWidth: 1)
-            )
+            .animation(IslandStyle.hoverCurve, value: hovering)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -769,13 +788,13 @@ struct MusicSection: View {
                 HStack(spacing: 12) {
                     Artwork(data: nil, size: 44, cornerRadius: 8)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(model.settings.showNowPlaying ? "Nothing playing" : "Now Playing is off")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(IslandStyle.hero)
                             .foregroundStyle(IslandStyle.primaryText)
                         if model.settings.showNowPlaying {
                             Text("Play something in Music or Spotify.")
-                                .font(.system(size: 12))
+                                .font(IslandStyle.body)
                                 .foregroundStyle(IslandStyle.secondaryText)
                         } else {
                             Button("Open Settings", action: actions.openSettings)
@@ -793,14 +812,14 @@ struct MusicSection: View {
 
     private func header(_ track: NowPlayingInfo) -> some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(IslandStyle.hero)
                     .foregroundStyle(IslandStyle.primaryText)
                     .lineLimit(1)
                     .help(track.title)
                 Text(track.artist.isEmpty ? track.source.displayName : track.artist)
-                    .font(.system(size: 13))
+                    .font(IslandStyle.body)
                     .foregroundStyle(IslandStyle.secondaryText)
                     .lineLimit(1)
             }
@@ -816,7 +835,7 @@ struct MusicSection: View {
         Group {
             if let message = clock.errorMessage {
                 Text(message)
-                    .font(.system(size: 11))
+                    .font(IslandStyle.label)
                     .foregroundStyle(IslandStyle.danger)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -836,7 +855,7 @@ struct MusicSection: View {
                         Text(elapsed.map { "-" + Self.time(duration - $0) } ?? "--:--")
                             .frame(width: 40, alignment: .trailing)
                     }
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .font(IslandStyle.label.monospacedDigit())
                     .foregroundStyle(IslandStyle.secondaryText)
                 }
             } else {
@@ -859,13 +878,13 @@ struct MusicSection: View {
 
     private func control(_ symbol: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
+            // Play and pause blur into each other instead of cutting.
+            SwapSymbol(name: symbol, size: size, weight: .medium)
                 .foregroundStyle(IslandStyle.primaryText)
                 .frame(width: 36, height: 28)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandPressStyle())
         .help(label)
         .accessibilityLabel(label)
     }
@@ -890,9 +909,9 @@ private struct ScrubBar: View {
         GeometryReader { geometry in
             let shown = dragFraction ?? fraction ?? 0
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.16))
+                Capsule().fill(IslandStyle.surfaceHover)
                 Capsule()
-                    .fill(accent.opacity(hovering || dragFraction != nil ? 1 : 0.85))
+                    .fill(accent)
                     .frame(width: geometry.size.width * min(max(shown, 0), 1))
             }
             .frame(height: hovering || dragFraction != nil ? 6 : 4)
@@ -909,7 +928,7 @@ private struct ScrubBar: View {
             )
         }
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(IslandStyle.hoverCurve, value: hovering)
         .accessibilityLabel("Playback position")
     }
 }

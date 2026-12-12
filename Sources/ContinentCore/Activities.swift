@@ -85,8 +85,6 @@ public final class NowPlayingStore {
 
 public enum ActivityKind: String, Sendable, CaseIterable {
     case nowPlaying
-    /// A new song started: its title drops below the camera for a moment.
-    case trackChanged
     case volume
     case battery
     case download
@@ -108,7 +106,7 @@ public enum ActivityKind: String, Sendable, CaseIterable {
         switch self {
         case .agentApproval: 1
         case .headphones: 3
-        case .battery, .volume, .trayAdded, .pasteFailed, .trackChanged: 4
+        case .battery, .volume, .trayAdded, .pasteFailed: 4
         case .download: 5
         case .agentRunning: 6
         case .nowPlaying: 7
@@ -226,7 +224,6 @@ public struct AgentSummary: Equatable, Sendable {
 
 public enum ActivityContent: Equatable, Sendable {
     case nowPlaying(NowPlayingInfo)
-    case trackChanged(NowPlayingInfo)
     case volume(level: Double, muted: Bool)
     case batteryLow(percent: Int)
     case charging(percent: Int)
@@ -244,7 +241,6 @@ public enum ActivityContent: Equatable, Sendable {
     public var kind: ActivityKind {
         switch self {
         case .nowPlaying: .nowPlaying
-        case .trackChanged: .trackChanged
         case .volume: .volume
         case .batteryLow, .charging, .batteryFull: .battery
         case .downloadProgress, .download: .download
@@ -344,12 +340,7 @@ public final class ActivityCenter {
 
     /// What sits beside the camera, primary first (the left wing).
     public var seats: [LiveActivity] {
-        var pool = activities
-        // A song's title card stands in for the song itself.
-        if pool.contains(where: { $0.kind == .trackChanged }) {
-            pool.removeAll { $0.kind == .nowPlaying }
-        }
-        let ordered = pool.sorted { a, b in
+        let ordered = activities.sorted { a, b in
             a.kind.rank != b.kind.rank ? a.kind.rank < b.kind.rank : a.postedAt > b.postedAt
         }
         return Array(ordered.prefix(Self.maximumSeats))

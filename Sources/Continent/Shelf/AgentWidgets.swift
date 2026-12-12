@@ -136,23 +136,6 @@ enum ClaudeKeychain {
     }
 }
 
-/// Each service's own colors and type. Names and colors only: no logos.
-private extension AIProvider {
-    var accent: Color {
-        switch self {
-        case .claude: Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
-        case .chatGPT: Color.white
-        }
-    }
-
-    var nameFont: Font {
-        switch self {
-        case .claude: .system(size: 14, weight: .medium, design: .serif)
-        case .chatGPT: .system(size: 13, weight: .semibold)
-        }
-    }
-}
-
 struct AIUsageCard: View {
     let feed: AIUsageFeed
 
@@ -160,9 +143,9 @@ struct AIUsageCard: View {
         ShelfCard(title: "AI usage", width: 312) {
             Button(action: feed.refresh) {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(IslandStyle.label)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandPressStyle())
             .foregroundStyle(IslandStyle.secondaryText)
             .help("Refresh now. Refreshes on its own every 5 minutes.")
         } content: {
@@ -179,20 +162,21 @@ struct AIUsageCard: View {
 private struct ProviderColumn: View {
     let provider: AIProvider
     let state: AIUsageFeed.State
+    @Environment(\.islandAccent) private var accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(provider.name)
-                    .font(provider.nameFont)
-                    .foregroundStyle(provider == .claude ? provider.accent : IslandStyle.primaryText)
+                    .font(IslandStyle.bodyMedium)
+                    .foregroundStyle(IslandStyle.primaryText)
                 if case .loaded(let usage) = state, let plan = usage.plan {
                     Text(plan)
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(provider.accent)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(provider.accent.opacity(0.16)))
+                        .font(IslandStyle.label)
+                        .foregroundStyle(IslandStyle.secondaryText)
+                        .padding(.horizontal, 8)
+                        .frame(height: 16)
+                        .background(Capsule().fill(IslandStyle.surfaceHover))
                 }
             }
             .frame(height: 18)  // same height for both names, so the meters line up
@@ -201,7 +185,7 @@ private struct ProviderColumn: View {
                 ProgressView().controlSize(.small)
             case .failed(let message):
                 Text(message)
-                    .font(.system(size: 10))
+                    .font(IslandStyle.note)
                     .foregroundStyle(IslandStyle.danger)
                     .fixedSize(horizontal: false, vertical: true)
                     .lineLimit(5)
@@ -217,18 +201,18 @@ private struct ProviderColumn: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Text(window.label)
-                    .font(.system(size: 10))
+                    .font(IslandStyle.note)
                     .foregroundStyle(IslandStyle.secondaryText)
                 Spacer(minLength: 0)
                 Text("\(Int(window.leftPercent.rounded()))% left")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .font(IslandStyle.label.monospacedDigit())
                     .foregroundStyle(IslandStyle.primaryText)
             }
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.10))
+                    Capsule().fill(IslandStyle.hairline)
                     Capsule()
-                        .fill(window.leftPercent < 10 ? IslandStyle.danger : provider.accent)
+                        .fill(window.leftPercent < 10 ? IslandStyle.danger : accent)
                         .frame(width: geometry.size.width * window.leftPercent / 100)
                 }
             }
@@ -326,19 +310,19 @@ struct MurmurCard: View {
     var body: some View {
         ShelfCard(title: "Murmur", width: 240) {
             Button("All") { MurmurHistoryWindow.shared.show(feed: feed) }
-                .buttonStyle(.plain)
-                .font(.system(size: 10, weight: .semibold))
+                .buttonStyle(IslandPressStyle())
+                .font(IslandStyle.label)
                 .foregroundStyle(IslandStyle.secondaryText)
                 .help("Open the full history to search and copy")
         } content: {
             if let error = feed.errorMessage {
                 Text(error)
-                    .font(.system(size: 11))
+                    .font(IslandStyle.note)
                     .foregroundStyle(IslandStyle.danger)
                     .fixedSize(horizontal: false, vertical: true)
             } else if feed.recent.isEmpty {
                 Text("Your Murmur dictations show up here. Click one to copy it.")
-                    .font(.system(size: 11))
+                    .font(IslandStyle.note)
                     .foregroundStyle(IslandStyle.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -370,7 +354,7 @@ struct MurmurCard: View {
                     Text(MurmurTime.short(date)).foregroundStyle(IslandStyle.secondaryText)
                 }
             }
-            .font(.system(size: 12))
+            .font(IslandStyle.body)
             .padding(.vertical, 3)
             .padding(.horizontal, 6)
             .contentShape(Rectangle())

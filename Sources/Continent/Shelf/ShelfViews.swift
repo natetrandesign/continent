@@ -12,7 +12,7 @@ struct ShelfView: View {
         if settings.shelf.widgets.isEmpty {
             VStack(spacing: 8) {
                 Text("The shelf is empty")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(IslandStyle.hero)
                     .foregroundStyle(IslandStyle.primaryText)
                 Button("Add widgets in Settings", action: actions.openSettings)
                     .buttonStyle(IslandPillButtonStyle())
@@ -67,20 +67,22 @@ struct ShelfCard<Content: View, Accessory: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(title.uppercased())
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(0.6)
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(IslandStyle.label)
                     .foregroundStyle(IslandStyle.secondaryText)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 accessory
             }
             content
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .frame(width: width, height: IslandStyle.shelfCardHeight, alignment: .topLeading)
-        .islandCard(radius: IslandStyle.tileRadius)
+        // More across than down. The card is 8 points wider than its content width, to pay for it.
+        .padding(.horizontal, IslandStyle.cardPaddingH)
+        .padding(.vertical, IslandStyle.cardPaddingV)
+        .frame(width: width + 8, height: IslandStyle.shelfCardHeight, alignment: .topLeading)
+        .islandCard(radius: IslandStyle.cardRadius)
     }
 }
 
@@ -102,7 +104,7 @@ private struct Note: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11))
+            .font(IslandStyle.note)
             .foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -117,7 +119,7 @@ struct ClipboardCard: View {
     var body: some View {
         ShelfCard(title: "Clipboard", width: 210) {
             Text(HotKeys.clipboardShortcutLabel)
-                .font(.system(size: 10, weight: .medium))
+                .font(IslandStyle.label)
                 .foregroundStyle(IslandStyle.secondaryText)
                 .help("Opens the shelf from any app")
         } content: {
@@ -151,10 +153,10 @@ struct ClipboardCard: View {
                         .foregroundStyle(IslandStyle.positive)
                 }
             }
-            .font(.system(size: 12))
+            .font(IslandStyle.body)
             .foregroundStyle(IslandStyle.primaryText)
-            .padding(.vertical, 3)
-            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(ShelfRowButtonStyle())
@@ -172,9 +174,10 @@ struct ShelfRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: IslandStyle.rowRadius, style: .continuous)
                     .fill(configuration.isPressed ? IslandStyle.surfaceHover : (hovering ? IslandStyle.surface : .clear))
             )
+            .animation(IslandStyle.hoverCurve, value: hovering)
             .onHover { hovering = $0 }
     }
 }
@@ -204,10 +207,10 @@ struct CalendarCard: View {
             } else {
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(feed.events) { event in
-                        line(event, marker: Circle().fill(Color(nsColor: event.color)).frame(width: 6, height: 6))
+                        line(event, marker: Circle().fill(IslandStyle.primaryText).frame(width: 6, height: 6))
                     }
                     ForEach(feed.reminders) { reminder in
-                        line(reminder, marker: Circle().strokeBorder(Color(nsColor: reminder.color), lineWidth: 1.2).frame(width: 8, height: 8))
+                        line(reminder, marker: Circle().strokeBorder(IslandStyle.secondaryText, lineWidth: 1.2).frame(width: 8, height: 8))
                     }
                 }
             }
@@ -219,11 +222,11 @@ struct CalendarCard: View {
         HStack(spacing: 7) {
             marker.frame(width: 8)
             Text(Self.when(item))
-                .font(.system(size: 11).monospacedDigit())
+                .font(IslandStyle.note.monospacedDigit())
                 .foregroundStyle(IslandStyle.secondaryText)
                 .frame(width: 58, alignment: .leading)
             Text(item.title)
-                .font(.system(size: 12))
+                .font(IslandStyle.body)
                 .foregroundStyle(IslandStyle.primaryText)
                 .lineLimit(1)
         }
@@ -266,18 +269,21 @@ struct WeatherCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Image(systemName: report.condition.symbolName)
-                                .font(.system(size: 20))
-                                .symbolRenderingMode(.multicolor)
+                                .font(.system(size: 20, weight: .regular))
+                                .symbolRenderingMode(.monochrome)
                                 .foregroundStyle(IslandStyle.primaryText)
                             Text("\(Int(report.temperature.rounded()))°")
                                 .font(.system(size: 26, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(IslandStyle.primaryText)
                         }
                         Text(report.condition.label)
-                            .font(.system(size: 11))
-                            .foregroundStyle(IslandStyle.primaryText)
+                            .font(IslandStyle.note)
+                            .foregroundStyle(IslandStyle.secondaryText)
                             .lineLimit(1)
-                        Note("H \(Int(report.high.rounded()))°  L \(Int(report.low.rounded()))°")
+                        HStack(spacing: 8) {
+                            tempLabel("H", report.high)
+                            tempLabel("L", report.low)
+                        }
                     }
                     .frame(width: 96, alignment: .leading)
                     if showDays { days(report) } else { hours(report) }
@@ -302,8 +308,9 @@ struct WeatherCard: View {
         let picks = report.hours.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
         return HStack(spacing: 0) {
             ForEach(picks, id: \.time) { hour in
-                column(top: hour.time.formatted(.dateTime.hour()), symbol: hour.condition.symbolName,
-                       bottom: "\(Int(hour.temperature.rounded()))°")
+                column(top: hour.time.formatted(.dateTime.hour()), symbol: hour.condition.symbolName) {
+                    degrees(hour.temperature)
+                }
             }
         }
     }
@@ -311,30 +318,47 @@ struct WeatherCard: View {
     private func days(_ report: WeatherReport) -> some View {
         HStack(spacing: 0) {
             ForEach(report.days, id: \.date) { day in
-                column(top: day.date.formatted(.dateTime.weekday(.abbreviated)), symbol: day.condition.symbolName,
-                       bottom: "\(Int(day.high.rounded()))° \(Int(day.low.rounded()))°")
+                column(top: day.date.formatted(.dateTime.weekday(.abbreviated)), symbol: day.condition.symbolName) {
+                    HStack(spacing: 3) {
+                        degrees(day.high)
+                        degrees(day.low)
+                    }
+                }
             }
         }
     }
 
-    private func column(top: String, symbol: String, bottom: String) -> some View {
+    private func column<Bottom: View>(top: String, symbol: String, @ViewBuilder bottom: () -> Bottom) -> some View {
         VStack(spacing: 4) {
             Text(top)
-                .font(.system(size: 10))
+                .font(IslandStyle.label)
                 .foregroundStyle(IslandStyle.secondaryText)
                 .lineLimit(1)
             Image(systemName: symbol)
-                .font(.system(size: 13))
-                .symbolRenderingMode(.multicolor)
+                .font(.system(size: 13, weight: .regular))
+                .symbolRenderingMode(.monochrome)
                 .foregroundStyle(IslandStyle.primaryText)
                 .frame(height: 16)
-            Text(bottom)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(IslandStyle.primaryText)
+            bottom()
+                .font(IslandStyle.body.monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// A temperature. The number carries the meaning, so it stays white.
+    private func degrees(_ value: Double) -> some View {
+        Text("\(Int(value.rounded()))°")
+            .foregroundStyle(IslandStyle.primaryText)
+    }
+
+    private func tempLabel(_ label: String, _ value: Double) -> some View {
+        HStack(spacing: 3) {
+            Text(label).foregroundStyle(IslandStyle.secondaryText)
+            degrees(value)
+        }
+        .font(IslandStyle.body.monospacedDigit())
     }
 }
 
@@ -345,14 +369,14 @@ struct NotesCard: View {
     let openNotes: () -> Void
 
     var body: some View {
-        ShelfCard(title: "Notes", width: 200) {
+        ShelfCard(title: "Notes", width: 176) {
             Button {
                 feed.newNote()
                 openNotes()
             } label: {
-                Image(systemName: "square.and.pencil").font(.system(size: 11, weight: .semibold))
+                Image(systemName: "square.and.pencil").font(IslandStyle.label)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandPressStyle())
             .foregroundStyle(IslandStyle.secondaryText)
             .help("New note")
         } content: {
@@ -363,13 +387,13 @@ struct NotesCard: View {
                     feed.open(latest.url)
                     openNotes()
                 } label: {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(latest.title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(IslandStyle.hero)
                             .foregroundStyle(IslandStyle.primaryText)
                             .lineLimit(1)
                         Text(latest.preview.isEmpty ? "No more text" : latest.preview)
-                            .font(.system(size: 11))
+                            .font(IslandStyle.note)
                             .foregroundStyle(IslandStyle.secondaryText)
                             .lineLimit(2)
                     }
@@ -400,7 +424,7 @@ struct BatteriesCard: View {
     let feed: BatteriesFeed
 
     var body: some View {
-        ShelfCard(title: "Batteries", width: 300) {
+        ShelfCard(title: "Batteries", width: 364) {
             EmptyView()
         } content: {
             VStack(alignment: .leading, spacing: 8) {
@@ -411,10 +435,10 @@ struct BatteriesCard: View {
                                      charging: mac.isCharging)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Mac  \(mac.percent)%")
-                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .font(IslandStyle.bodyMedium.monospacedDigit())
                                 .foregroundStyle(IslandStyle.primaryText)
                             Text(macDetail(mac))
-                                .font(.system(size: 11))
+                                .font(IslandStyle.note)
                                 .foregroundStyle(IslandStyle.secondaryText)
                                 .lineLimit(1)
                         }
@@ -428,18 +452,20 @@ struct BatteriesCard: View {
                 ForEach(feed.headphones.prefix(1), id: \.name) { battery in
                     HStack(spacing: 8) {
                         Image(systemName: battery.model.symbolName)
-                            .font(.system(size: 13))
+                            .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(IslandStyle.primaryText)
-                            .frame(width: 28)
+                            .frame(width: 24)
                         Text(battery.name)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(IslandStyle.bodyMedium)
                             .foregroundStyle(IslandStyle.primaryText)
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         if battery.left != nil || battery.right != nil || battery.caseLevel != nil {
-                            LevelRing(label: "L", percent: battery.left)
-                            LevelRing(label: "R", percent: battery.right)
-                            LevelRing(label: "Case", percent: battery.caseLevel)
+                            HStack(spacing: 6) {
+                                LevelRing(label: "L", percent: battery.left)
+                                LevelRing(label: "R", percent: battery.right)
+                                LevelRing(label: "Case", percent: battery.caseLevel)
+                            }
                         } else {
                             LevelRing(label: "", percent: battery.main)
                         }
@@ -508,11 +534,11 @@ struct StatsCard: View {
     private func stat(_ label: String, _ value: String) -> some View {
         HStack(spacing: 6) {
             Text(label)
-                .font(.system(size: 11))
+                .font(IslandStyle.note)
                 .foregroundStyle(IslandStyle.secondaryText)
                 .frame(width: 50, alignment: .leading)
             Text(value)
-                .font(.system(size: 12).monospacedDigit())
+                .font(IslandStyle.body.monospacedDigit())
                 .foregroundStyle(IslandStyle.primaryText)
                 .lineLimit(1)
         }
@@ -558,6 +584,7 @@ struct Sparkline: View {
 
 struct TimerCard: View {
     let store: FocusTimerStore
+    @Environment(\.islandAccent) private var accent
 
     var body: some View {
         let timer = store.timer
@@ -572,7 +599,7 @@ struct TimerCard: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(IslandStyle.surfaceHover)
                         Capsule()
-                            .fill(IslandStyle.primaryText.opacity(0.8))
+                            .fill(accent)
                             .frame(width: geometry.size.width * timer.progress(at: store.now))
                     }
                 }
@@ -580,6 +607,7 @@ struct TimerCard: View {
                 .accessibilityLabel("\(Int((timer.progress(at: store.now) * 100).rounded())) percent done")
                 Button(timer.isRunning ? "Pause" : "Start", action: store.toggle)
                     .buttonStyle(IslandPillButtonStyle())
+                    .fixedSize()
                 Button("Reset", action: store.reset)
                     .buttonStyle(IslandTextButtonStyle())
             }
@@ -596,15 +624,15 @@ struct StayAwakeCard: View {
         ShelfCard(title: "Stay awake", width: 220) {
             if stayAwake.isOn {
                 Text(stayAwake.until.map { "On until \($0.formatted(.dateTime.hour().minute()))" } ?? "On")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(IslandStyle.positive)
+                    .font(IslandStyle.bodyMedium)
+                    .foregroundStyle(IslandStyle.primaryText)
                     .help("The display won't sleep.")
                 Button("Turn off", action: stayAwake.turnOff)
                     .buttonStyle(IslandPillButtonStyle())
             } else {
                 Note("Keep the display awake for:")
                 // One row, to fit the short shelf card.
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ForEach(StayAwake.Length.allCases) { length in
                         Button(length.title) { stayAwake.turnOn(length) }
                             .buttonStyle(IslandTextButtonStyle())
@@ -622,26 +650,27 @@ struct StayAwakeCard: View {
 struct LevelRing: View {
     let label: String
     let percent: Int?
+    @Environment(\.islandAccent) private var accent
 
     var body: some View {
-        VStack(spacing: 2) {
+        HStack(spacing: 4) {
             ZStack {
-                Circle().stroke(Color.white.opacity(0.14), lineWidth: 2.5)
+                Circle().stroke(IslandStyle.surfaceHover, lineWidth: 2.5)
                 if let percent {
                     Circle()
                         .trim(from: 0, to: CGFloat(percent) / 100)
-                        .stroke(percent <= 20 ? IslandStyle.danger : IslandStyle.positive,
+                        .stroke(percent <= 20 ? IslandStyle.danger : accent,
                                 style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
                 Text(percent.map { "\($0)" } ?? "--")
-                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .font(IslandStyle.label.monospacedDigit())
                     .foregroundStyle(IslandStyle.primaryText)
             }
             .frame(width: 24, height: 24)
             if !label.isEmpty {
                 Text(label)
-                    .font(.system(size: 9))
+                    .font(IslandStyle.label)
                     .foregroundStyle(IslandStyle.secondaryText)
             }
         }

@@ -8,6 +8,7 @@ struct IslandRootView: View {
     let model: IslandModel
     let store: TrayStore
     let actions: IslandActions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// How the closed island is drawn right now (ignored while open).
     private var presentation: CollapsedPresentation {
@@ -45,14 +46,15 @@ struct IslandRootView: View {
             }
             if model.isExpanded {
                 TrayPanelView(model: model, store: store, actions: actions)
-                    .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+                    // Symmetric: the content shrinks back into a blur the way it grew out of one.
+                    .transition(reduceMotion ? .opacity : .islandOpen)
             } else if presentation == .dual {
                 DualWings(seats: model.activities.seats, layout: model.layout)
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .islandSwap)
             } else if let activity = model.activities.current {
                 CollapsedActivityView(activity: activity, layout: model.layout, actions: actions)
                     .id(activity.kind)
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .islandSwap)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -85,6 +87,8 @@ struct TrayPanelView: View {
         model.layout.hasNotch ? model.layout.collapsedRect.width + 12 : 24
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             band
@@ -92,17 +96,25 @@ struct TrayPanelView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let message = model.errorMessage {
                     ErrorBanner(message: message) { model.errorMessage = nil }
+                        .transition(.opacity)
                 }
-                section
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .clipped()
+                // A ZStack, so the section leaving and the one arriving share the same spot.
+                ZStack(alignment: .topLeading) {
+                    section
+                        .id(model.page)
+                        .transition(reduceMotion ? .opacity : .islandSection)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
             }
             .frame(height: IslandStyle.sectionHeight, alignment: .top)
             .clipped()
-            .padding(.top, 10)
+            .padding(.top, IslandStyle.sectionTopGap)
             .padding(.horizontal, IslandStyle.islandInset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // One animation for the tabs, the strip's actions and the section.
+        .animation(reduceMotion ? IslandStyle.hoverCurve : IslandStyle.sectionSpring, value: model.page)
     }
 
     @ViewBuilder private var section: some View {
@@ -124,10 +136,29 @@ struct TrayPanelView: View {
 
     /// Left of the camera: the section tabs. Right of it: the open section's actions, then settings.
     private var band: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             IslandTabs(model: model, store: store)
             Spacer(minLength: cameraGap)
-            switch model.page {
+            actionButtons
+            IslandIconButton(systemName: "gearshape", help: "Settings", action: actions.openSettings)
+        }
+        .frame(height: model.layout.topBarHeight)
+        .padding(.horizontal, IslandStyle.islandInset)
+    }
+
+    /// The open section's actions. They cross-fade through a small blur when the section changes.
+    private var actionButtons: some View {
+        // A ZStack, so the old and new actions overlap instead of widening the strip.
+        ZStack(alignment: .trailing) {
+            actions(for: model.page)
+                .id(model.page)
+                .transition(reduceMotion ? .opacity : .islandSwap)
+        }
+    }
+
+    @ViewBuilder private func actions(for page: IslandPage) -> some View {
+        HStack(spacing: 4) {
+            switch page {
             case .tray:
                 if !store.items.isEmpty {
                     IslandIconButton(systemName: "xmark.circle",
@@ -156,10 +187,7 @@ struct TrayPanelView: View {
                     }
                 }
             }
-            IslandIconButton(systemName: "gearshape", help: "Settings", action: actions.openSettings)
         }
-        .frame(height: model.layout.topBarHeight)
-        .padding(.horizontal, IslandStyle.islandInset)
     }
 }
 
@@ -168,16 +196,16 @@ struct EmptyTrayView: View {
     let pinFolder: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 16) {
             Image(systemName: "tray.and.arrow.down")
                 .font(.system(size: 20, weight: .regular))
                 .foregroundStyle(IslandStyle.secondaryText)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(isDropTargeted ? "Release to add to the tray" : "Drop files here to hold them")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(IslandStyle.hero)
                     .foregroundStyle(IslandStyle.primaryText)
                 Text("Drag them back out whenever you need them.")
-                    .font(.system(size: 12))
+                    .font(IslandStyle.body)
                     .foregroundStyle(IslandStyle.secondaryText)
             }
             Spacer(minLength: 12)
@@ -188,13 +216,16 @@ struct EmptyTrayView: View {
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A lighter surface marks the drop zone; the outline only appears while a drag is over it.
         .background(
-            RoundedRectangle(cornerRadius: IslandStyle.tileRadius)
-                .strokeBorder(
-                    isDropTargeted ? IslandStyle.dropHighlight : IslandStyle.border,
-                    style: StrokeStyle(lineWidth: 1, dash: [4, 4])
-                )
+            RoundedRectangle(cornerRadius: IslandStyle.cardRadius, style: .continuous)
+                .fill(IslandStyle.surface)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: IslandStyle.cardRadius, style: .continuous)
+                .strokeBorder(isDropTargeted ? IslandStyle.dropHighlight : .clear, lineWidth: 1)
+        )
+        .animation(IslandStyle.hoverCurve, value: isDropTargeted)
     }
 }
 
@@ -205,10 +236,10 @@ struct ErrorBanner: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(IslandStyle.label)
                 .foregroundStyle(IslandStyle.danger)
             Text(message)
-                .font(.system(size: 12))
+                .font(IslandStyle.body)
                 .foregroundStyle(IslandStyle.primaryText)
                 .lineLimit(2)
             Spacer(minLength: 8)
@@ -216,9 +247,9 @@ struct ErrorBanner: View {
                 .buttonStyle(IslandTextButtonStyle())
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .background(
-            RoundedRectangle(cornerRadius: IslandStyle.tileRadius)
+            RoundedRectangle(cornerRadius: IslandStyle.rowRadius + 4, style: .continuous)
                 .fill(IslandStyle.danger.opacity(0.14))
         )
     }
