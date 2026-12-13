@@ -44,7 +44,7 @@ public enum MurmurHistoryError: LocalizedError, Equatable, Sendable {
     }
 }
 
-/// Reads Murmur's transcript history straight from its SQLite file, read-only. Continent never
+/// Reads Murmur's transcript history straight from its SQLite file, query-only. Continent never
 /// writes to it. Dictations Murmur filtered out as phantoms are skipped, as Murmur's own
 /// history window does.
 public struct MurmurHistory: Sendable {
@@ -85,11 +85,23 @@ public struct MurmurHistory: Sendable {
         return Int(sqlite3_column_int64(statement, 0))
     }
 
+    /// Murmur keeps the history in WAL mode and closes it after each write, which removes the
+    /// -wal and -shm files. A SQLITE_OPEN_READONLY connection can't recreate them and fails with
+    /// "unable to open database file", so open read-write (never create) and make the connection
+    /// query-only: SQLite then refuses any change to the data.
     private func open() throws -> OpaquePointer {
         guard FileManager.default.fileExists(atPath: database.path) else { throw MurmurHistoryError.notInstalled }
         var db: OpaquePointer?
-        guard sqlite3_open_v2(database.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+        guard sqlite3_open_v2(database.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
             let message = db.map { String(cString: sqlite3_errmsg($0)) } ?? "can't open"
+            sqlite3_close(db)
+            throw MurmurHistoryError.unreadable(message)
+        }
+        // Apple's SQLite keeps the WAL file after the last close; remove it, as Murmur does.
+        var persistWAL: Int32 = 0
+        sqlite3_file_control(db, "main", SQLITE_FCNTL_PERSIST_WAL, &persistWAL)
+        guard sqlite3_exec(db, "PRAGMA query_only = ON", nil, nil, nil) == SQLITE_OK else {
+            let message = String(cString: sqlite3_errmsg(db))
             sqlite3_close(db)
             throw MurmurHistoryError.unreadable(message)
         }

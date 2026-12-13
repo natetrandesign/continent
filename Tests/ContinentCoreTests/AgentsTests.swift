@@ -224,6 +224,28 @@ import Testing
         #expect(try history.recent(limit: 10, search: "100%").isEmpty)
     }
 
+    /// Murmur keeps its history in WAL mode and closes its connection after each write, which
+    /// removes the -wal and -shm files. The history must still read then, without Murmur open.
+    @Test func readsWALHistoryAfterMurmurClosesIt() throws {
+        let url = try database([("2026-12-10T09:00:00", "first note", "Notes", "pasted")])
+        var db: OpaquePointer?
+        #expect(sqlite3_open(url.path, &db) == SQLITE_OK)
+        #expect(sqlite3_exec(db, "PRAGMA journal_mode=WAL", nil, nil, nil) == SQLITE_OK)
+        #expect(sqlite3_exec(db, "INSERT INTO dictations (created_at, text, duration_s, model, status) VALUES ('2026-12-10T09:05:00', 'Second Note', 1, 'm', 'pasted')", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(db)
+        // Apple's SQLite keeps an emptied WAL on close; Murmur's Python SQLite removes both files.
+        try? FileManager.default.removeItem(atPath: url.path + "-wal")
+        try? FileManager.default.removeItem(atPath: url.path + "-shm")
+
+        let history = MurmurHistory(database: url)
+        let before = try Data(contentsOf: url)
+        #expect(try history.recent(limit: 10).map(\.text) == ["Second Note", "first note"])
+        #expect(try history.count() == 2)
+        // Reading leaves Murmur's file as it was.
+        #expect(try Data(contentsOf: url) == before)
+        #expect(!FileManager.default.fileExists(atPath: url.path + "-wal"))
+    }
+
     @Test func missingDatabase() {
         let history = MurmurHistory(database: URL(fileURLWithPath: "/nonexistent/history.sqlite3"))
         #expect(throws: MurmurHistoryError.notInstalled) { try history.recent(limit: 5) }
