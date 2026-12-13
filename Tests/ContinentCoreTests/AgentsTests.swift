@@ -80,6 +80,50 @@ import Testing
         }
     }
 
+    @Test func claudeKeychainItemFromSecurityTool() throws {
+        #expect(ClaudeUsageAPI.securityToolArguments == ["find-generic-password", "-s", "Claude Code-credentials", "-w"])
+        // security -w ends the password with a newline.
+        let item = try ClaudeUsageAPI.keychainItem(
+            securityOutput: Data(#"{"claudeAiOauth": {}}\#n"#.utf8), status: 0, errorOutput: "")
+        #expect(item == Data(#"{"claudeAiOauth": {}}"#.utf8))
+
+        #expect(throws: AIUsageError.signedOut(.claude)) {
+            try ClaudeUsageAPI.keychainItem(
+                securityOutput: Data(), status: 44,
+                errorOutput: "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n")
+        }
+        #expect(throws: AIUsageError.keychain("security: User interaction is not allowed.")) {
+            try ClaudeUsageAPI.keychainItem(
+                securityOutput: Data(), status: 36, errorOutput: "security: User interaction is not allowed.\n")
+        }
+        #expect(throws: AIUsageError.keychain("security exited with 1")) {
+            try ClaudeUsageAPI.keychainItem(securityOutput: Data(), status: 1, errorOutput: "")
+        }
+        #expect(throws: AIUsageError.signedOut(.claude)) {
+            try ClaudeUsageAPI.keychainItem(securityOutput: Data("\n".utf8), status: 0, errorOutput: "")
+        }
+    }
+
+    /// The shape the live endpoint answered with on 2026-12-12: many more keys than before, most
+    /// of them null, alongside the two windows Continent reads.
+    @Test func claudeUsageParsesTheCurrentResponse() throws {
+        let json = """
+            {"five_hour": {"utilization": 6.0, "utilization_precise": 6.12, "resets_at": "2026-12-13T08:00:00.000000+00:00",
+                           "limit_dollars": null, "used_dollars": null, "remaining_dollars": null, "locked_reason": null},
+             "seven_day": {"utilization": 41.0, "utilization_precise": 40.9, "resets_at": "2026-12-16T00:00:00+00:00",
+                           "limit_dollars": null, "used_dollars": null, "remaining_dollars": null, "locked_reason": null},
+             "seven_day_opus": null, "seven_day_sonnet": null, "pace": null,
+             "extra_usage": {"is_enabled": false, "monthly_limit": null},
+             "limits": [{"kind": "session", "group": "session", "percent": 6, "severity": "normal"}],
+             "meter": {"show_from": 0.5, "warning": 0.8, "critical": 0.95},
+             "member_dashboard_available": false}
+            """
+        let usage = try ClaudeUsageAPI.parse(Data(json.utf8), plan: "Pro", fetchedAt: now)
+        #expect(usage.windows.map(\.label) == ["5 hours", "Week"])
+        #expect(usage.windows.map(\.usedPercent) == [6, 41])
+        #expect(usage.windows.allSatisfy { $0.resetsAt != nil })
+    }
+
     @Test func claudeRequestCarriesTokenAndBeta() {
         let request = ClaudeUsageAPI.request(.init(accessToken: "tok", plan: nil))
         #expect(request.url == ClaudeUsageAPI.url)

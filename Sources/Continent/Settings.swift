@@ -282,7 +282,7 @@ struct SettingsView: View {
             }
 
             Section {
-                Text("Shows how much of your Claude and ChatGPT plan limits is left, from the sign-ins Claude Code and Codex already keep on this Mac. macOS asks once before Continent reads Claude Code's sign-in from the Keychain: choose Always Allow. Murmur shows your dictations from Murmur's own history, read-only.")
+                Text("Shows how much of your Claude and ChatGPT plan limits is left, from the sign-ins Claude Code and Codex already keep on this Mac. Claude Code's sign-in is read from the Keychain through Apple's security tool, so macOS doesn't ask. Murmur shows your dictations from Murmur's own history, read-only.")
                     .foregroundStyle(.secondary)
             } header: {
                 Text("AI usage and Murmur")

@@ -87,6 +87,8 @@ public enum AIUsageError: LocalizedError, Equatable, Sendable {
     /// The provider turned the sign-in down.
     case rejected(AIProvider)
     case badResponse(AIProvider, String)
+    /// Claude Code's Keychain item couldn't be read.
+    case keychain(String)
 
     public var errorDescription: String? {
         switch self {
@@ -95,6 +97,7 @@ public enum AIUsageError: LocalizedError, Equatable, Sendable {
         case .expired(.claude), .rejected(.claude): "Claude Code's sign-in has expired. Open Claude Code once to renew it."
         case .expired(.chatGPT), .rejected(.chatGPT): "Codex's sign-in has expired. Open Codex once to renew it."
         case .badResponse(let provider, let detail): "\(provider.name) sent usage Continent can't read (\(detail))."
+        case .keychain(let detail): "Couldn't read Claude Code's sign-in from the Keychain (\(detail))."
         }
     }
 }
@@ -118,7 +121,8 @@ private func number(_ value: Any?) -> Double? {
 // MARK: - Claude
 
 /// Claude's plan limits, as Claude Code's /usage shows them. Uses Claude Code's own sign-in,
-/// which it keeps in the login Keychain under "Claude Code-credentials".
+/// which it keeps in the login Keychain under "Claude Code-credentials", read through
+/// `/usr/bin/security` (see `securityToolArguments`).
 ///
 /// The usage endpoint isn't a public API. The request format was checked against the live
 /// server (it answers 401 to a stale token); the success format follows what /usage reads,
@@ -140,6 +144,27 @@ public enum ClaudeUsageAPI {
         }
 
         public func isUsable(at now: Date) -> Bool { expiresAt.map { $0 > now } ?? true }
+    }
+
+    /// Arguments for `/usr/bin/security` that print the item's JSON. Continent reads through
+    /// Apple's tool, not SecItemCopyMatching: Claude Code rewrites the item with that tool each
+    /// time it renews its sign-in, which resets the item's access list to Apple's tools only.
+    /// A direct read would then stop and ask for the login password every few hours.
+    public static let securityToolArguments = ["find-generic-password", "-s", keychainService, "-w"]
+
+    /// `security`'s exit status when no item matches.
+    public static let securityToolNotFound: Int32 = 44
+
+    /// The item's JSON from `security`'s output, or why there isn't one.
+    public static func keychainItem(securityOutput: Data, status: Int32, errorOutput: String) throws -> Data {
+        if status == securityToolNotFound { throw AIUsageError.signedOut(.claude) }
+        guard status == 0 else {
+            let detail = errorOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw AIUsageError.keychain(detail.isEmpty ? "security exited with \(status)" : detail)
+        }
+        let trimmed = String(decoding: securityOutput, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw AIUsageError.signedOut(.claude) }
+        return Data(trimmed.utf8)
     }
 
     /// Reads the Keychain item's JSON. Throws instead of returning a token that would be refused.

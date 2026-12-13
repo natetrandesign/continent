@@ -23,9 +23,9 @@ final class AIUsageFeed {
     @ObservationIgnored var onLoaded: (([ProviderUsage]) -> Void)?
 
     @ObservationIgnored private lazy var ticker = Ticker(every: 300) { [weak self] in self?.refresh() }
-    /// Claude Code's token, kept so macOS doesn't ask about the Keychain on every refresh.
+    /// Claude Code's token, kept until it expires so each refresh doesn't start a process.
     @ObservationIgnored private var claudeCredentials: ClaudeUsageAPI.Credentials?
-    /// Swappable so a test run can read the item without macOS's Keychain prompt.
+    /// Swappable so a test run can supply the item without touching the Keychain.
     @ObservationIgnored var readClaudeKeychain: @Sendable () throws -> Data = ClaudeKeychain.read
 
     func setActive(_ active: Bool) {
@@ -91,7 +91,7 @@ final class AIUsageFeed {
     private func currentClaudeCredentials() async throws -> ClaudeUsageAPI.Credentials {
         if let cached = claudeCredentials, cached.isUsable(at: .now) { return cached }
         claudeCredentials = nil
-        // Off the main thread: the read waits while macOS shows its Keychain prompt.
+        // Off the main thread: the read waits for the security tool to exit.
         let read = readClaudeKeychain
         let item = try await Task.detached { try read() }.value
         let credentials = try ClaudeUsageAPI.credentials(fromKeychainItem: item)
@@ -110,29 +110,31 @@ final class AIUsageFeed {
     }
 }
 
-/// Reads the login Keychain item Claude Code keeps its sign-in in. macOS asks the user first.
+/// Reads the login Keychain item Claude Code keeps its sign-in in, through Apple's `security`
+/// tool. The item's access list always includes that tool, so the read never prompts, even
+/// after Claude Code renews its sign-in or Continent is rebuilt.
 enum ClaudeKeychain {
-    struct Denied: LocalizedError {
-        let status: OSStatus
-        var errorDescription: String? {
-            status == errSecUserCanceled || status == errSecAuthFailed
-                ? "Continent wasn't allowed to read Claude Code's sign-in. Refresh and choose Always Allow."
-                : "Couldn't read Claude Code's sign-in from the Keychain (\(SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)"))."
-        }
-    }
+    static let tool = URL(fileURLWithPath: "/usr/bin/security")
 
+    /// Blocks until `security` exits. Call it off the main thread.
     static func read() throws -> Data {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: ClaudeUsageAPI.keychainService,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecReturnData as String: true,
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { throw AIUsageError.signedOut(.claude) }
-        guard status == errSecSuccess, let data = result as? Data else { throw Denied(status: status) }
-        return data
+        let process = Process()
+        process.executableURL = tool
+        process.arguments = ClaudeUsageAPI.securityToolArguments
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        // Read before waiting, so a full pipe can't stall the tool.
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        let errorData = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return try ClaudeUsageAPI.keychainItem(
+            securityOutput: data,
+            status: process.terminationStatus,
+            errorOutput: String(decoding: errorData, as: UTF8.self)
+        )
     }
 }
 
